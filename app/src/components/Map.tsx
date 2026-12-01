@@ -21,7 +21,7 @@ const createIcon = (L: any, color: string = "#3b82f6", emoji?: string) => {
 
   return new L.DivIcon({
     html: `
-      <div style="
+      <div class="map-marker-pulse" style="
         background-color: ${color};
         width: 20px;
         height: 20px;
@@ -290,10 +290,13 @@ function MapUpdater({ center, zoom }: { center: [number, number]; zoom?: number 
       try {
         // Only set view if the map is actually in the document and has dimensions
         if (map.getContainer()) {
+          // Update 26: animated entry — fly to the centre on mount/change
+          // instead of a plain static jump, so the map does not look like
+          // a plain static Google Map. Centre/zoom/data are unchanged.
           if (zoom !== undefined) {
-            map.setView(center, zoom, { animate: true });
+            map.flyTo(center, zoom, { duration: 1.2 });
           } else {
-            map.setView(center, map.getZoom(), { animate: true });
+            map.flyTo(center, map.getZoom(), { duration: 1.2 });
           }
         }
       } catch (err) {
@@ -351,7 +354,7 @@ const Map = forwardRef<HTMLDivElement, MapProps>(function MapComponent({
   markerPosition,
   markerTitle = "موقع العقار",
   markerDescription = "انقر لتحديد موقع جديد",
-  height = "400px",
+  height = "320px",
   className = "",
   useCurrentLocation = false,
   places = [],
@@ -495,7 +498,7 @@ const Map = forwardRef<HTMLDivElement, MapProps>(function MapComponent({
 
       {/* ✅ Map Container */}
       <div
-        className={`w-full rounded-lg overflow-hidden shadow-lg border border ${className}`}
+        className={`map-entry w-full rounded-lg overflow-hidden shadow-lg border border ${className}`}
         style={{ height }}
       >
         <MapContainer
@@ -602,6 +605,26 @@ const Map = forwardRef<HTMLDivElement, MapProps>(function MapComponent({
         .emoji-marker {
           font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
         }
+        /* Update 26: map entry + pulsing marker animation */
+        @keyframes map-entry-in {
+          from { opacity: 0; transform: scale(0.98) translateY(8px); }
+          to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .map-entry { animation: map-entry-in 0.6s ease-out; }
+        @keyframes map-marker-pulse {
+          0% { transform: scale(0.6); opacity: 0.7; }
+          100% { transform: scale(2.2); opacity: 0; }
+        }
+        .map-marker-pulse { position: relative; }
+        .map-marker-pulse::after {
+          content: "";
+          position: absolute;
+          inset: -6px;
+          border-radius: 50%;
+          border: 2px solid rgba(59, 130, 246, 0.6);
+          animation: map-marker-pulse 1.8s ease-out infinite;
+          pointer-events: none;
+        }
       `}</style>
     </div>
   );
@@ -611,3 +634,4 @@ const Map = forwardRef<HTMLDivElement, MapProps>(function MapComponent({
 Map.displayName = 'Map';
 
 export default Map;
+
