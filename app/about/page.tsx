@@ -278,7 +278,7 @@ export default function AboutPage() {
         </motion.button>
       )}
 
-      <section className="relative mx-auto grid min-h-[calc(100svh-72px)] max-w-7xl items-center gap-12 px-4 pb-14 pt-24 sm:px-8 lg:px-12 lg:pt-32">
+      <section id="about-intro" aria-label="من نحن" className="relative mx-auto grid min-h-[calc(100svh-72px)] max-w-7xl items-center gap-12 px-4 pb-14 pt-24 sm:px-8 lg:px-12 lg:pt-32">
         <div className="absolute top-24 sm:top-28 z-20">
           <button
             type="button"
@@ -341,6 +341,44 @@ export default function AboutPage() {
       </section>
 
       <CommandRoom reduceMotion={reduceMotion} isRtl={isRtl} />
+
+      {/* Update 25 — "البنية التقنية للبيانات العقارية": this section only
+          organises content already present on this page (the intro, the
+          CommandRoom unified experience, and the capabilities below). No new
+          facts, numbers or claims were added. Detailed data/descriptions for
+          this section are pending the client's data. */}
+      <section id="technical-data-infrastructure" aria-label="البنية التقنية للبيانات العقارية" className="relative mx-auto max-w-7xl px-4 py-12 sm:py-16 sm:px-8 lg:px-12">
+        <div className="mb-8 space-y-4">
+          <p className="text-[10px] font-black uppercase tracking-[0.28em] text-white/40">البنية التقنية</p>
+          <h2 className="text-2xl font-black leading-[1.4] text-white sm:text-3xl lg:text-4xl">البنية التقنية للبيانات العقارية</h2>
+          <p className="text-xs sm:text-sm font-bold leading-loose text-white/65">
+            تجمع المنصة بيانات العقار والخدمات والعروض والطلبات والمحفظة في مسار رقمي واحد، كما هو موضح في أقسام هذه الصفحة.
+          </p>
+          <p className="text-xs font-bold leading-loose text-blue-200/80">
+            ملاحظة: التفاصيل والبيانات التفصيلية لهذا القسم تُستكمل عند إرسال العميل للبيانات والتفاصيل الخاصة بها.
+          </p>
+        </div>
+        <div className="grid gap-5 md:grid-cols-2">
+          <article className="rounded-[1.25rem] border border-white/10 bg-card/[0.02] p-3 sm:p-6">
+            <h3 className="text-lg sm:text-xl font-black text-white">الخرائط الذكية ومسح الأحياء</h3>
+            <p className="mt-4 text-xs font-bold leading-relaxed text-white/65">تجربة رقمية موحدة تجمع بين الخرائط الذكية ومسح الأحياء المدعوم بالذكاء الاصطناعي. تبدأ العملية بمسح الحي جغرافياً، ليقوم النظام بتحليل البيانات وتحويلها بالذكاء الاصطناعي إلى مسار متكامل يشمل الخرائط التفاعلية والتقارير الفنية المؤتمتة.</p>
+          </article>
+          <article className="rounded-[1.25rem] border border-white/10 bg-card/[0.02] p-3 sm:p-6">
+            <h3 className="text-lg sm:text-xl font-black text-white">المحفظة والمالية</h3>
+            <p className="mt-4 text-xs font-bold leading-relaxed text-white/65">تبدأ الدورة بضبط التعاملات؛ حيث تغطي المحفظة الفواتير، والعمولات، والملفات، والاستثمارات، مما يتيح للمستفيدين تتبع الحركة المالية والتدفقات النقدية بدقة ووضوح.</p>
+            <div className="mt-6 flex flex-wrap gap-2">{["فواتير", "عمولات", "مستندات", "استثمارات"].map((point) => (<span key={point} className="rounded-full bg-card/[0.055] px-3 py-1.5 text-[10px] font-black text-white/55">{point}</span>))}</div>
+          </article>
+          <article className="rounded-[1.25rem] border border-white/10 bg-card/[0.02] p-3 sm:p-6">
+            <h3 className="text-lg sm:text-xl font-black text-white">الخدمات والعروض والطلبات</h3>
+            <p className="mt-4 text-xs font-bold leading-relaxed text-white/65">توفر المنصة منظومة متكاملة تشمل خدمات ما بعد الشراء، والخدمات القانونية، والبناء والمقاولات، وخدمات التسويق، وغيرها، مع إتاحة تسعير مستقل ومحدد لكل خدمة. ويتيح النظام طرح العروض العقارية وإدارتها في مسار موحد، وتقديم الطلبات العقارية بدقة وفلترتها ومطابقتها ذكياً مع العروض المتاحة.</p>
+          </article>
+          <article className="rounded-[1.25rem] border border-white/10 bg-card/[0.02] p-3 sm:p-6">
+            <h3 className="text-lg sm:text-xl font-black text-white">حماية البيانات والالتزام</h3>
+            <p className="mt-4 text-xs font-bold leading-relaxed text-white/65">ونعتمد في أعمالنا على بنية تحتية تقنية متقدمة تحمي البيانات وتضمن سرية المعلومات، مع التزامنا الكامل باللوائح والتشريعات التي تنظم القطاع العقاري في المملكة العربية السعودية، لنكون الشريك الرقمي الموثوق في تطوير التعاملات العقارية وتنظيمها.</p>
+          </article>
+        </div>
+      </section>
+
 
 
 
@@ -484,3 +522,4 @@ export default function AboutPage() {
     </main>
   );
 }
+
