@@ -191,7 +191,7 @@ export default function HomePage() {
           <div id="tour-target-map" className="relative group">
             <div className="absolute -inset-0.5 bg-gradient-to-r from-indigo-500/15 to-slate-600/20 rounded-3xl blur opacity-30 group-hover:opacity-50 transition duration-700 cursor-pointer"
               onClick={() => router.push('/scan-map')} />
-            <div className="relative w-full h-[350px] bg-slate-800 rounded-3xl overflow-hidden shadow-[0_8px_40px_rgba(0,0,0,0.5)] border border-slate-700/40">
+            <div className="relative w-full h-[300px] bg-slate-800 rounded-3xl overflow-hidden shadow-[0_8px_40px_rgba(0,0,0,0.5)] border border-slate-700/40">
               <Map center={propertyLocation} zoom={15} markerPosition={propertyLocation}
                 markerTitle={t('map.markerProp')} markerDescription={t('map.markerDefault')} />
             </div>
@@ -372,13 +372,14 @@ export default function HomePage() {
           <div className="wow-aurora-orb" />
         </div>
 
-        {/* Ambient background glows — more dramatic on mobile */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute top-[5%] left-[10%] w-[50%] h-[40%] rounded-full bg-indigo-500/5 blur-[140px]" />
-          <div className="absolute bottom-[15%] right-[5%] w-[35%] h-[35%] rounded-full bg-slate-600/8 blur-[120px]" />
-          <div className="absolute top-[45%] right-[20%] w-[25%] h-[25%] rounded-full bg-purple-500/4 blur-[100px]" />
-          <div className="absolute top-[70%] left-[30%] w-[20%] h-[20%] rounded-full bg-cyan-500/3 blur-[80px]" />
-        </div>
+        {/* Update 27 — ASSUMPTION, pending the client's login notes:
+            the client's wording was unclear ("الخلفية الثابتة تبدأ من الصفحة
+            الرئيسية بعد قسم الفيديو والصورة الكبيرة، لأن باقي الصفحة على
+            خلفية سادة"). Implemented as: after the hero/greeting section,
+            the rest of the page sits on ONE fixed, plain background layer,
+            with no shifting per-section glows. Confirm with the login notes
+            when they arrive; the login form itself was not changed. */}
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 bg-slate-950" />
 
         <motion.div variants={containerVariants} initial="hidden" animate="visible"
           className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-4 relative z-10">
