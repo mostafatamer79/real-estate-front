@@ -1250,7 +1250,7 @@ export const translations: Record<Language, Record<string, string>> = {
     "orders.additionalDetailsPlaceholder": "أي مواصفات أخرى...",
     "common.select":"اختر",
 
-    "services.title": "خدمات المنصة",
+    "services.title": "حلول خدمية شاملة تدعم عقارك في كل المراحل.",
     "services.platformServices": "خدمات المنصة",
     "services.legal":"الخدمات القانونية",
     "services.marketing": "خدمات التسويق",
@@ -3746,7 +3746,7 @@ export const translations: Record<Language, Record<string, string>> = {
     "wallet.pay": "Pay",
     "wallet.viewInvoice": "View Invoice",
     // Services
-    "services.title": "Platform Services",
+    "services.title": "Comprehensive service solutions supporting your property at every stage.",
     "services.platformServices": "Platform Services",
     "services.legal": "Legal Services",
     "services.marketing": "Marketing Services",
