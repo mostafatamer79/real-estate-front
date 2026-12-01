@@ -9,7 +9,7 @@ html:not(.dark) [data-appearance-content] {
   background-color: var(--light-canvas);
   min-width: 0;
 }
-html:not(.dark) .calm-page { background: var(--light-canvas); }
+html:not(.dark) .calm-page { background: transparent; }
 html:not(.dark) :is(.calm-panel, [data-slot="card"], .platform-card, .premium-card) {
   border-color: #d8d8d8;
 }

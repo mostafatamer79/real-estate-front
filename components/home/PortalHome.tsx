@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { toast } from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/context/LanguageContext";
@@ -166,11 +167,49 @@ const ABOUT_CAPABILITIES = [
   },
 ];
 
+const PLATFORM_OFFERS = [
+  {
+    num: "01",
+    titleAr: "نظام الإدارة الداخلية",
+    titleEn: "Internal Management System",
+    descriptionAr:
+      "منصة متخصصة للمكاتب والشركات العقارية لتنظيم أعمالهم، عروضهم، وأملاكهم بكفاءة.",
+    descriptionEn:
+      "A dedicated workspace for real estate offices and companies to organize their operations, listings, and properties efficiently.",
+  },
+  {
+    num: "02",
+    titleAr: "الخريطة التفاعلية",
+    titleEn: "Interactive Map",
+    descriptionAr:
+      "أداة بصرية متطورة تتيح للمستخدمين استكشاف المناطق والوصول إلى تقارير دقيقة عن طبيعة كل حي.",
+    descriptionEn:
+      "An advanced visual tool enabling users to explore areas and access accurate reports on the character of every district.",
+  },
+  {
+    num: "03",
+    titleAr: "قسم الخدمات المتكامل",
+    titleEn: "Integrated Services Hub",
+    descriptionAr: "منظومة دعم شاملة تغطي كافة احتياجات العقار.",
+    descriptionEn: "A comprehensive support ecosystem covering every real estate need.",
+  },
+  {
+    num: "04",
+    titleAr: "استقلالية العروض والطلبات",
+    titleEn: "Independent Offers & Requests",
+    descriptionAr:
+      "فصل تام بين القسمين لضمان حوكمة البيانات، وضوح الرؤية، وسهولة الاستخدام.",
+    descriptionEn:
+      "Complete separation between offers and requests to ensure data governance, clarity of vision, and ease of use.",
+  },
+] as const;
+
 const INTRO_SEEN_KEY = "db-intro-seen";
 const SECTION_HASHES = new Set([
   "portal",
   "platform",
   "service-door",
+  "platform-offer",
   "about",
   "feedback",
   "contact",
@@ -193,7 +232,14 @@ export default function PortalHome() {
   const [doorOpen, setDoorOpen] = useState(false);
   const [isEnteringDoor, setIsEnteringDoor] = useState(false);
   const [isInsideRoom, setIsInsideRoom] = useState(false);
+  const [portalBusy, setPortalBusy] = useState(false);
+  const [portalGeometry, setPortalGeometry] = useState({
+    closedClip: "inset(160px 260px 160px 260px round 176px 176px 0px 0px)",
+    originX: 50,
+    originY: 50,
+  });
   const [selectedServiceIndex, setSelectedServiceIndex] = useState(0);
+  const shouldReduceMotion = useReducedMotion();
 
   // Feedback form state (wired to opinionApi)
   const [feedbackName, setFeedbackName] = useState("");
@@ -211,9 +257,12 @@ export default function PortalHome() {
   const portalCopyRef = useRef<HTMLDivElement | null>(null);
   const portalBottomRef = useRef<HTMLDivElement | null>(null);
   const portalInsideRef = useRef<HTMLDivElement | null>(null);
+  const doorSurroundRef = useRef<HTMLDivElement | null>(null);
+  const doorInnerRef = useRef<HTMLDivElement | null>(null);
   const serviceCatsRef = useRef<HTMLDivElement | null>(null);
   const supportDialogRef = useRef<HTMLDialogElement | null>(null);
   const lastFocusedBeforeDialogRef = useRef<HTMLElement | null>(null);
+  const doorTimersRef = useRef<number[]>([]);
 
   // Determine initial stage (Intro vs Home) without flashing 3D on back-navigation
   useEffect(() => {
@@ -503,64 +552,119 @@ export default function PortalHome() {
     }
   };
 
-  const enterServicesDoor = useCallback((focusOnOpen = false) => {
-    const reduce =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) {
-      setDoorOpen(true);
-      setIsInsideRoom(true);
-      return;
+  const clearDoorTimers = useCallback(() => {
+    for (const id of doorTimersRef.current) {
+      window.clearTimeout(id);
     }
-    setDoorOpen(true);
-    setIsEnteringDoor(true);
-    const timer = setTimeout(() => {
-      setIsInsideRoom(true);
-      setIsEnteringDoor(false);
-      if (focusOnOpen) {
-        requestAnimationFrame(() => {
-          const firstBtn = serviceCatsRef.current?.querySelector("button");
-          firstBtn?.focus({ preventScroll: true });
-        });
-      }
-    }, 650);
-    return () => clearTimeout(timer);
+    doorTimersRef.current = [];
   }, []);
 
+  useEffect(() => clearDoorTimers, [clearDoorTimers]);
+
+  const measurePortalGeometry = useCallback(() => {
+    const el = doorInnerRef.current;
+    if (!el || typeof window === "undefined") return;
+    const rect = el.getBoundingClientRect();
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    const top = Math.max(0, Math.round(rect.top));
+    const right = Math.max(0, Math.round(vw - rect.right));
+    const bottom = Math.max(0, Math.round(vh - rect.bottom));
+    const left = Math.max(0, Math.round(rect.left));
+    const archRadius = Math.max(24, Math.round(rect.width / 2));
+    const originX = Math.max(5, Math.min(95, ((rect.left + rect.width / 2) / vw) * 100));
+    const originY = Math.max(5, Math.min(95, ((rect.top + rect.height / 2) / vh) * 100));
+
+    setPortalGeometry({
+      closedClip: `inset(${top}px ${right}px ${bottom}px ${left}px round ${archRadius}px ${archRadius}px 0px 0px)`,
+      originX,
+      originY,
+    });
+  }, []);
+
+  const enterServicesDoor = useCallback(
+    (focusOnOpen = false) => {
+      clearDoorTimers();
+      if (shouldReduceMotion) {
+        measurePortalGeometry();
+        setIsEnteringDoor(false);
+        setDoorOpen(true);
+        setIsInsideRoom(true);
+        setPortalBusy(true);
+        return;
+      }
+
+      const surroundRect = doorSurroundRef.current?.getBoundingClientRect();
+      const vh = window.innerHeight || 720;
+      const needsCenterScroll =
+        surroundRect && (surroundRect.top < 12 || surroundRect.bottom > vh - 12);
+      if (needsCenterScroll) {
+        doorSurroundRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+
+      setPortalBusy(true);
+      setDoorOpen(true);
+
+      const enterDelay = needsCenterScroll ? 380 : 280;
+
+      const tEnter = window.setTimeout(() => {
+        measurePortalGeometry();
+        setIsEnteringDoor(true);
+        setIsInsideRoom(true);
+        if (focusOnOpen) {
+          requestAnimationFrame(() => {
+            const firstBtn = serviceCatsRef.current?.querySelector("button");
+            firstBtn?.focus({ preventScroll: true });
+          });
+        }
+      }, enterDelay);
+
+      doorTimersRef.current = [tEnter];
+    },
+    [clearDoorTimers, measurePortalGeometry, shouldReduceMotion],
+  );
+
   const exitServicesDoor = useCallback(() => {
-    const reduce =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) {
+    clearDoorTimers();
+    if (shouldReduceMotion) {
+      setIsEnteringDoor(false);
       setIsInsideRoom(false);
       setDoorOpen(false);
+      setPortalBusy(false);
       return;
     }
-    setIsEnteringDoor(true);
+
+    measurePortalGeometry();
     setIsInsideRoom(false);
-    const timer = setTimeout(() => {
-      setIsEnteringDoor(false);
+    setIsEnteringDoor(false);
+
+    const tCloseDoor = window.setTimeout(() => {
       setDoorOpen(false);
+    }, 360);
+
+    const tUnlock = window.setTimeout(() => {
+      setPortalBusy(false);
       requestAnimationFrame(() => {
         document.getElementById("door-toggle")?.focus({ preventScroll: true });
       });
-    }, 450);
-    return () => clearTimeout(timer);
-  }, []);
+    }, 680);
+
+    doorTimersRef.current = [tCloseDoor, tUnlock];
+  }, [clearDoorTimers, measurePortalGeometry, shouldReduceMotion]);
 
   const toggleServicesDoor = useCallback(
     (focusOnOpen = false) => {
-      if (doorOpen || isInsideRoom) {
+      if (doorOpen || isInsideRoom || isEnteringDoor) {
         exitServicesDoor();
       } else {
         enterServicesDoor(focusOnOpen);
       }
     },
-    [doorOpen, isInsideRoom, exitServicesDoor, enterServicesDoor],
+    [doorOpen, isInsideRoom, isEnteringDoor, exitServicesDoor, enterServicesDoor],
   );
 
   useEffect(() => {
-    if (!isInsideRoom) return;
+    if (!isInsideRoom && !portalBusy) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         exitServicesDoor();
@@ -573,7 +677,7 @@ export default function PortalHome() {
       window.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = prevOverflow;
     };
-  }, [isInsideRoom, exitServicesDoor]);
+  }, [isInsideRoom, portalBusy, exitServicesDoor]);
 
   // Support dialog controls
   const openSupportDialog = () => {
@@ -680,7 +784,25 @@ export default function PortalHome() {
           }}
           aria-label={isAr ? "الوساطة الرقمية — الرئيسية" : "Digital Brokerage — Home"}
         >
-          <img src="/artworks/banan/brand.png" width={48} height={48} alt="" />
+          <svg
+            className="db-brand-mark"
+            width="38"
+            height="38"
+            viewBox="0 0 64 64"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path d="M12 56V22L22 15V56H12Z" fill="currentColor" />
+            <path d="M26 56V12L36 5V56H26Z" fill="currentColor" />
+            <path d="M40 56V19L50 26V56H40Z" fill="currentColor" />
+            <path
+              d="M36 5L54 18V56"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
           <span>
             {isAr ? "الوساطة الرقمية" : "Digital Brokerage"}
             <small lang="en">DIGITAL BROKERAGE</small>
@@ -806,9 +928,9 @@ export default function PortalHome() {
               <div className="db-portal-stage">
                 <div className="db-portal-photo">
                   <img
-                    src="/artworks/banan/portal-detail-v2.webp"
-                    width={1672}
-                    height={941}
+                    src="/artworks/banan/portal-stone-tuned.jpg"
+                    width={1280}
+                    height={1280}
                     alt={
                       isAr
                         ? "البوابة الحجرية الدائرية المطلة على فيلا ومسبح"
@@ -860,7 +982,6 @@ export default function PortalHome() {
                     <span>{isAr ? "اكتشف المنصة" : "Explore Platform"}</span>
                     <span aria-hidden="true">↖</span>
                   </button>
-                  <span className="db-latin">A place. A possibility.</span>
                 </div>
 
                 <div ref={portalInsideRef} className="db-portal-inside">
@@ -901,6 +1022,101 @@ export default function PortalHome() {
               </div>
             </section>
 
+            {/* About Us (Full content from /about + Digital Experience) */}
+            <section id="about" className="db-section db-about">
+              <span className="db-eyebrow">{isAr ? "من نحن" : "ABOUT US"}</span>
+              <div className="db-about-layout">
+                <h2>
+                  {isAr ? (
+                    <>
+                      تقنية تقرّبك.
+                      <br />
+                      وتفاصيل
+                      <br />
+                      <em>تطمئنك.</em>
+                    </>
+                  ) : (
+                    <>
+                      Technology that brings
+                      <br />
+                      clarity and
+                      <br />
+                      <em>confidence.</em>
+                    </>
+                  )}
+                </h2>
+
+                <div>
+                  <h3>{isAr ? "الوساطة الرقمية السعودية" : "Saudi Digital Brokerage"}</h3>
+                  <p>
+                    {isAr
+                      ? 'نحن منصة "الوساطة الرقمية" منصة سعودية متخصصة في قطاع تكنولوجيا العقار انطلقنا لنقدم نموذجاً متطوراً يجمع بين الحلول التقنية المبتكرة والالتزام بالأنظمة، حيث نوفر بيئة رقمية متكاملة لخدمات الوساطة وإدارة العقارات، تهدف إلى تسهيل التعاملات العقارية، وتسريع إجراءاتها، ورفع كفاءتها، بما يضمن حقوق جميع الأطراف ويوفر تجربة مستخدم آمنة وموثوقة.'
+                      : 'We are "Digital Brokerage", a Saudi platform specializing in property technology. We launched to provide an advanced model merging innovative digital solutions with strict regulatory compliance, delivering a cohesive ecosystem for real estate brokerage and property operations.'}
+                  </p>
+                  <p>
+                    {isAr
+                      ? "ونعتمد في أعمالنا على بنية تحتية تقنية متقدمة تحمي البيانات وتضمن سرية المعلومات، مع التزامنا الكامل باللوائح والتشريعات التي تنظم القطاع العقاري في المملكة العربية السعودية، لنكون الشريك الرقمي الموثوق في تطوير التعاملات العقارية وتنظيمها."
+                      : "Our engineering foundation safeguards sensitive transactional data and adheres strictly to the regulatory statutes established across the Kingdom of Saudi Arabia, positioning our platform as a dependable digital partner in real estate governance."}
+                  </p>
+
+                  <details className="db-about-details">
+                    <summary>
+                      {isAr
+                        ? "تعرّف على المنصة وإمكاناتها والتجربة الرقمية"
+                        : "Explore platform capabilities and digital experience"}
+                    </summary>
+
+                    <div className="db-digital-highlight">
+                      <h3>
+                        {isAr
+                          ? "البنية التقنية للبيانات العقارية"
+                          : "Real Estate Intelligence Engine"}
+                      </h3>
+                      <p>
+                        {isAr
+                          ? "تجربة رقمية موحدة تجمع بين الخرائط الذكية ومسح الأحياء المدعوم بالذكاء الاصطناعي. تبدأ العملية بمسح الحي جغرافياً، ليقوم النظام بتحليل البيانات وتحويلها إلى مسار متكامل يشمل الخرائط التفاعلية والتقارير الفنية المؤتمتة لدعم اتخاذ القرار."
+                          : "A unified digital experience combining smart maps and AI-assisted district scanning. The system processes spatial parameters into interactive maps and automated technical reports to support decisive actions."}
+                      </p>
+                    </div>
+
+                    <h3>
+                      {isAr
+                        ? "كل جزء في المنصة يخدم قراراً أو إجراءً داخل الرحلة العقارية."
+                        : "Every platform component powers a concrete decision in the real estate journey."}
+                    </h3>
+                    <p>
+                      {isAr
+                        ? "صُممت المنصة لتكامل أقسامها وترابطها، بما يضمن ربط كافة الإجراءات والعمليات بسياقها التنظيمي داخل النظام، لتوفير تجربة شاملة تمكّن المستفيدين عبر المسارات التالية:"
+                        : "Built for systemic cohesion, our architecture connects every procedure directly to its verifiable regulatory record across four primary functional pillars:"}
+                    </p>
+
+                    {ABOUT_CAPABILITIES.map((item) => (
+                      <div key={item.titleEn}>
+                        <h3>{isAr ? item.titleAr : item.titleEn}</h3>
+                        <p>{isAr ? item.textAr : item.textEn}</p>
+                        <ul>
+                          {(isAr ? item.pointsAr : item.pointsEn).map((pt) => (
+                            <li key={pt}>{pt}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+
+                    <h3>
+                      {isAr
+                        ? "هدفنا أن تكون كل خطوة عقارية قابلة للفهم، المتابعة، والتوثيق."
+                        : "Our objective: make every real estate step transparent, trackable, and documented."}
+                    </h3>
+                    <p>
+                      {isAr
+                        ? "تجمع الوساطة الرقمية الأدوات التي يحتاجها المستفيد ومقدم الخدمة في منصة واحدة؛ لتتحول العملية العقارية من إجراءات متفرقة إلى تجربة تشغيل واضحة ومتكاملة."
+                        : "Digital Brokerage consolidates the verified toolsets required by both clients and licensed practitioners, transforming disparate procedures into an integrated operational workflow."}
+                    </p>
+                  </details>
+                </div>
+              </div>
+            </section>
+
             {/* Platform Feature Circles */}
             <section
               ref={platformRef}
@@ -916,33 +1132,23 @@ export default function PortalHome() {
                   <h2>
                     {isAr ? (
                       <>
-                        عقار. خدمات. إدارة.
+                        رحلتك العقارية تبدأ
                         <br />
-                        في منصة <em>واحدة.</em>
+                        من <em>مكان واحد.</em>
                       </>
                     ) : (
                       <>
-                        Property. Services. Management.
+                        Your real estate journey
                         <br />
-                        In <em>one</em> platform.
+                        starts in <em>one place.</em>
                       </>
                     )}
                   </h2>
                 </div>
                 <p>
-                  {isAr ? (
-                    <>
-                      للباحث عن عقار، ومالك العقار، وفريق العمل.
-                      <br />
-                      ابدأ بما تحتاجه، ثم تابع الخطوة التالية.
-                    </>
-                  ) : (
-                    <>
-                      For property seekers, owners, and operations teams.
-                      <br />
-                      Start with what you need, then follow the next step.
-                    </>
-                  )}
+                  {isAr
+                    ? "من البحث إلى الإفراغ، كل ما يخص عقارك وخدماته صار في مكان واحد."
+                    : "From search to title transfer, everything about your property and its services is now in one place."}
                 </p>
               </div>
 
@@ -1070,32 +1276,49 @@ export default function PortalHome() {
                   </span>
                   <h2>
                     <Link href={resolvePlatformHref("/services")} onClick={(e) => handleAuthAwareNav("/services", true, e)}>
-                      {isAr ? "خدمات المنصة ↖" : "Platform Services ↖"}
+                      {isAr ? "تعرّف على خدمات الوساطة الرقمية ↖" : "Explore Digital Brokerage Services ↖"}
                     </Link>
                   </h2>
                 </div>
                 <p>
-                  {isAr ? (
-                    <>
-                      خدمات متخصصة.
-                      <br />
-                      لكل مرحلة من رحلة العقار.
-                    </>
-                  ) : (
-                    <>
-                      Specialized services.
-                      <br />
-                      For every stage of the real estate journey.
-                    </>
-                  )}
+                  {isAr
+                    ? "استكشف خدماتنا العقارية، وتعرّف على ما توفره لك المنصة لتسهيل رحلتك العقارية."
+                    : "Explore our real estate services and discover what the platform offers to streamline your property journey."}
                 </p>
               </div>
 
               <div className="db-door-layout">
-                <div
+                <motion.div
+                  ref={doorSurroundRef}
                   className={`db-door-surround${doorOpen ? " is-open" : ""}${isEnteringDoor ? " is-entering" : ""}`}
+                  style={{ transformPerspective: 1100 }}
+                  animate={
+                    shouldReduceMotion
+                      ? undefined
+                      : isEnteringDoor
+                        ? { scale: 2.25, opacity: 0 }
+                        : { scale: 1, opacity: 1 }
+                  }
+                  transition={
+                    shouldReduceMotion
+                      ? { duration: 0 }
+                      : { duration: 0.64, ease: [0.22, 1, 0.36, 1] }
+                  }
                 >
-                  <div className="db-door-inner" aria-hidden={!doorOpen}>
+                  <motion.div
+                    className="db-door-light-spill"
+                    aria-hidden="true"
+                    animate={
+                      shouldReduceMotion
+                        ? undefined
+                        : {
+                            opacity: doorOpen ? 1 : 0,
+                            scale: doorOpen ? 1.08 : 0.92,
+                          }
+                    }
+                    transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                  />
+                  <div ref={doorInnerRef} className="db-door-inner" aria-hidden={!doorOpen}>
                     <span className="db-door-inner-title">
                       {isAr ? (
                         <>
@@ -1123,7 +1346,7 @@ export default function PortalHome() {
                     </ul>
                   </div>
 
-                  <button
+                  <motion.button
                     type="button"
                     id="door-toggle"
                     className={`db-wood-door${doorOpen ? " open" : ""}`}
@@ -1138,10 +1361,35 @@ export default function PortalHome() {
                           ? "افتح باب الخدمات وادخل للمنصة"
                           : "Open services door and step inside"
                     }
+                    animate={
+                      shouldReduceMotion
+                        ? { rotateY: doorOpen ? (isAr ? -110 : 110) : 0 }
+                        : { rotateY: doorOpen ? (isAr ? -110 : 110) : 0 }
+                    }
+                    whileHover={
+                      shouldReduceMotion || doorOpen
+                        ? undefined
+                        : { rotateY: isAr ? -6 : 6 }
+                    }
+                    whileTap={shouldReduceMotion ? undefined : { scale: 0.992 }}
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : { type: "spring", stiffness: 125, damping: 19, mass: 1.1 }
+                    }
                     onClick={() => toggleServicesDoor(false)}
                   >
                     <span className="db-door-face db-door-front">
-                      <span className="db-door-handle" aria-hidden="true" />
+                      <motion.span
+                        className="db-door-handle"
+                        aria-hidden="true"
+                        animate={
+                          shouldReduceMotion
+                            ? undefined
+                            : { rotate: doorOpen ? -14 : 0 }
+                        }
+                        transition={{ type: "spring", stiffness: 320, damping: 22 }}
+                      />
                       <span className="db-door-prompt">
                         {doorOpen || isInsideRoom
                           ? isAr
@@ -1154,12 +1402,12 @@ export default function PortalHome() {
                     </span>
                     <span className="db-door-face db-door-back" aria-hidden="true" />
                     <span className="db-door-edge" aria-hidden="true" />
-                  </button>
+                  </motion.button>
 
                   <span className="db-door-number" aria-hidden="true">
                     DB / 02
                   </span>
-                </div>
+                </motion.div>
 
                 <div className="db-door-content">
                   <div id="door-welcome" className="db-door-panel" hidden={doorOpen}>
@@ -1191,7 +1439,7 @@ export default function PortalHome() {
                       aria-controls="door-categories"
                       onClick={() => enterServicesDoor(true)}
                     >
-                      {isAr ? "افتح باب الخدمات ←" : "Open services door →"}
+                      {isAr ? "اكتشف خدمات المنصة ←" : "Explore Platform Services →"}
                     </button>
                   </div>
 
@@ -1262,274 +1510,332 @@ export default function PortalHome() {
             </section>
 
             {/* Immersive Walkthrough Interior Stage ("كني دخلت صدق") */}
-            <div
-              className={`db-inside-portal-overlay${isInsideRoom ? " is-active" : ""}${isEnteringDoor ? " is-entering" : ""}`}
-              role="dialog"
-              aria-modal="true"
-              aria-label={isAr ? "بهو الخدمات العقارية الداخلي" : "Interior Services Hall"}
-              hidden={!isInsideRoom && !isEnteringDoor}
-            >
-              <div className="db-inside-backdrop-image" aria-hidden="true" />
-              <div className="db-inside-ambient-glow" aria-hidden="true" />
-
-              <header className="db-inside-topbar">
-                <div className="db-inside-brand">
-                  <span className="db-inside-badge">
-                    {isAr ? "02 / بهو الخدمات العقارية" : "02 / INTERIOR SERVICES HALL"}
-                  </span>
-                  <span className="db-inside-location">
-                    {isAr ? "أنت الآن داخل فضاء الخدمات" : "You have stepped inside"}
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  className="db-inside-exit-button"
-                  onClick={exitServicesDoor}
-                  aria-label={isAr ? "الرجوع للخارج وإغلاق الباب" : "Step outside and close door"}
+            <AnimatePresence>
+              {isInsideRoom && (
+                <motion.div
+                  key="inside-portal-overlay"
+                  className="db-inside-portal-overlay is-active"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={isAr ? "بهو الخدمات العقارية الداخلي" : "Interior Services Hall"}
+                  initial={
+                    shouldReduceMotion
+                      ? { opacity: 0 }
+                      : {
+                          clipPath: portalGeometry.closedClip,
+                          opacity: 0.9,
+                        }
+                  }
+                  animate={
+                    shouldReduceMotion
+                      ? { opacity: 1 }
+                      : {
+                          clipPath: "inset(0px 0px 0px 0px round 0px 0px 0px 0px)",
+                          opacity: 1,
+                        }
+                  }
+                  exit={
+                    shouldReduceMotion
+                      ? { opacity: 0, transition: { duration: 0.1 } }
+                      : {
+                          clipPath: portalGeometry.closedClip,
+                          opacity: [1, 1, 0],
+                          transition: {
+                            clipPath: { duration: 0.62, ease: [0.22, 1, 0.36, 1] },
+                            opacity: { duration: 0.62, times: [0, 0.62, 1], ease: "easeIn" },
+                          },
+                        }
+                  }
+                  transition={
+                    shouldReduceMotion
+                      ? { duration: 0 }
+                      : {
+                          clipPath: { duration: 0.78, ease: [0.22, 1, 0.36, 1] },
+                          opacity: { duration: 0.24, ease: "easeOut" },
+                        }
+                  }
                 >
-                  <span>{isAr ? "الرجوع للخارج" : "Step Outside"}</span>
-                  <span className="db-exit-icon" aria-hidden="true">
-                    {isAr ? "↩" : "↪"}
-                  </span>
-                </button>
-              </header>
+                  <motion.div
+                    className="db-inside-backdrop-image"
+                    aria-hidden="true"
+                    style={{
+                      transformOrigin: `${portalGeometry.originX}% ${portalGeometry.originY}%`,
+                    }}
+                    initial={shouldReduceMotion ? undefined : { scale: 1.2 }}
+                    animate={shouldReduceMotion ? undefined : { scale: 1.02 }}
+                    exit={shouldReduceMotion ? undefined : { scale: 1.18 }}
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : { duration: 0.86, ease: [0.22, 1, 0.36, 1] }
+                    }
+                  />
+                  <motion.div
+                    className="db-inside-ambient-glow"
+                    aria-hidden="true"
+                    initial={shouldReduceMotion ? undefined : { opacity: 0 }}
+                    animate={shouldReduceMotion ? undefined : { opacity: 1 }}
+                    exit={shouldReduceMotion ? undefined : { opacity: 0 }}
+                    transition={{ duration: 0.55 }}
+                  />
 
-              <div className="db-inside-content">
-                <div className="db-inside-header">
-                  <span className="db-inside-welcome-tag">
-                    {isAr ? "استكشف الخدمات من الداخل" : "Explore Services From Within"}
+                  <motion.header
+                    className="db-inside-topbar"
+                    initial={shouldReduceMotion ? undefined : { opacity: 0, y: -14 }}
+                    animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
+                    exit={
+                      shouldReduceMotion
+                        ? undefined
+                        : { opacity: 0, y: -10, transition: { duration: 0.16 } }
+                    }
+                    transition={{ duration: 0.45, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <div className="db-inside-brand">
+                      <span className="db-inside-badge">
+                        {isAr ? "02 / بهو الخدمات العقارية" : "02 / INTERIOR SERVICES HALL"}
+                      </span>
+                      <span className="db-inside-location">
+                        {isAr ? "أنت الآن داخل فضاء الخدمات" : "You have stepped inside"}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="db-inside-exit-button"
+                      onClick={exitServicesDoor}
+                      aria-label={isAr ? "الرجوع للخارج وإغلاق الباب" : "Step outside and close door"}
+                    >
+                      <span>{isAr ? "الرجوع للخارج" : "Step Outside"}</span>
+                      <span className="db-exit-icon" aria-hidden="true">
+                        {isAr ? "↩" : "↪"}
+                      </span>
+                    </button>
+                  </motion.header>
+
+                  <motion.div
+                    className="db-inside-content"
+                    initial={shouldReduceMotion ? undefined : { opacity: 0, y: 18 }}
+                    animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
+                    exit={
+                      shouldReduceMotion
+                        ? undefined
+                        : { opacity: 0, y: 10, transition: { duration: 0.16 } }
+                    }
+                    transition={{ duration: 0.5, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <div className="db-inside-header">
+                      <span className="db-inside-welcome-tag">
+                        {isAr ? "استكشف الخدمات من الداخل" : "Explore Services From Within"}
+                      </span>
+                      <h2>
+                        {isAr ? (
+                          <>
+                            خدمات متكاملة.
+                            <br />
+                            ترافق كل خطوة في رحلتك.
+                          </>
+                        ) : (
+                          <>
+                            Integrated Services.
+                            <br />
+                            Accompanying every step of your journey.
+                          </>
+                        )}
+                      </h2>
+                      <p>
+                        {isAr
+                          ? "اختر فئة الخدمة المناسبة لتتعرّف على متطلباتها وتبدأ طلبك مباشرة بموثوقية والتزام."
+                          : "Select a service category to review requirements and start your verified request."}
+                      </p>
+                    </div>
+
+                    <div className="db-inside-services-grid">
+                      <div
+                        className="db-inside-tabs"
+                        role="tablist"
+                        aria-label={isAr ? "فئات الخدمات" : "Service categories"}
+                      >
+                        {realServices.map((service, idx) => (
+                          <motion.button
+                            key={service.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={selectedServiceIndex === idx}
+                            className={`db-inside-tab-item${selectedServiceIndex === idx ? " is-active" : ""}`}
+                            initial={
+                              shouldReduceMotion
+                                ? undefined
+                                : { opacity: 0, x: isAr ? 16 : -16 }
+                            }
+                            animate={shouldReduceMotion ? undefined : { opacity: 1, x: 0 }}
+                            transition={{
+                              duration: 0.38,
+                              delay: 0.22 + idx * 0.04,
+                              ease: [0.22, 1, 0.36, 1],
+                            }}
+                            onClick={() => setSelectedServiceIndex(idx)}
+                          >
+                            <span className="db-tab-num">0{idx + 1}</span>
+                            <span className="db-tab-title">{service.title}</span>
+                            {service.status === "soon" && !isAdmin ? (
+                              <span className="db-soon-pill">{isAr ? "قريبًا" : "Soon"}</span>
+                            ) : (
+                              <span className="db-tab-arrow" aria-hidden="true">↖</span>
+                            )}
+                          </motion.button>
+                        ))}
+                      </div>
+
+                      <AnimatePresence mode="wait">
+                        {activeService && (
+                          <motion.div
+                            key={activeService.id}
+                            className="db-inside-detail-card"
+                            aria-live="polite"
+                            initial={shouldReduceMotion ? undefined : { opacity: 0, y: 12 }}
+                            animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
+                            exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
+                            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                          >
+                            <div className="db-inside-card-header">
+                              <span className="db-detail-kicker">
+                                {isAr ? "تفاصيل الخدمة المختارة" : "Selected Service Details"}
+                              </span>
+                              <h3>{activeService.title}</h3>
+                            </div>
+                            <p className="db-inside-card-desc">{activeService.description}</p>
+
+                            <div className="db-inside-card-actions">
+                              {activeService.status === "soon" && !isAdmin ? (
+                                <span className="db-soon-pill">
+                                  {isAr ? "هذه الخدمة ستتوفر قريبًا" : "Coming soon"}
+                                </span>
+                              ) : (
+                                <Link
+                                  className="db-inside-action-btn"
+                                  href={resolvePlatformHref(
+                                    activeService.status === "soon"
+                                      ? activeService.previewHref
+                                      : activeService.href,
+                                  )}
+                                  onClick={(e) =>
+                                    handleAuthAwareNav(
+                                      activeService.status === "soon"
+                                        ? activeService.previewHref
+                                        : activeService.href,
+                                      true,
+                                      e,
+                                    )
+                                  }
+                                >
+                                  <span>
+                                    {activeService.status === "soon"
+                                      ? t("services.adminPreview")
+                                      : activeService.id === "legal"
+                                        ? isAr
+                                          ? "اختر التخصص القانوني"
+                                          : "Choose legal specialty"
+                                        : isAr
+                                          ? "ابدأ طلب الخدمة"
+                                          : "Start service request"}
+                                  </span>
+                                  <span aria-hidden="true">↖</span>
+                                </Link>
+                              )}
+
+                              <button
+                                type="button"
+                                className="db-inside-secondary-btn"
+                                onClick={exitServicesDoor}
+                              >
+                                {isAr ? "الرجوع للخارج ↩" : "Return outside ↩"}
+                              </button>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  </motion.div>
+
+                  <motion.footer
+                    className="db-inside-footer"
+                    initial={shouldReduceMotion ? undefined : { opacity: 0, y: 12 }}
+                    animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
+                    exit={
+                      shouldReduceMotion
+                        ? undefined
+                        : { opacity: 0, transition: { duration: 0.14 } }
+                    }
+                    transition={{ duration: 0.42, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <p>
+                      {isAr
+                        ? "جميع الخدمات تخضع للأنظمة والمعايير المعتمدة من الهيئة العامة للعقار (فال)."
+                        : "All services comply with Real Estate General Authority standards."}
+                    </p>
+                    <button
+                      type="button"
+                      className="db-inside-close-text"
+                      onClick={exitServicesDoor}
+                    >
+                      {isAr ? "إغلاق والعودة للرئيسية ↩" : "Close and return to home ↩"}
+                    </button>
+                  </motion.footer>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* What the Platform Offers (03) */}
+            <section id="platform-offer" className="db-section db-offer">
+              <div className="db-section-heading">
+                <div>
+                  <span className="db-eyebrow">
+                    {isAr ? "03 / ماذا تقدم المنصة" : "03 / WHAT THE PLATFORM OFFERS"}
                   </span>
                   <h2>
                     {isAr ? (
                       <>
-                        خدمات متكاملة.
+                        ماذا تقدم
                         <br />
-                        ترافق كل خطوة في رحلتك.
+                        <em>المنصة.</em>
                       </>
                     ) : (
                       <>
-                        Integrated Services.
+                        What the
                         <br />
-                        Accompanying every step of your journey.
+                        <em>platform offers.</em>
                       </>
                     )}
                   </h2>
-                  <p>
-                    {isAr
-                      ? "اختر فئة الخدمة المناسبة لتتعرّف على متطلباتها وتبدأ طلبك مباشرة بموثوقية والتزام."
-                      : "Select a service category to review requirements and start your verified request."}
-                  </p>
                 </div>
-
-                <div className="db-inside-services-grid">
-                  <div
-                    className="db-inside-tabs"
-                    role="tablist"
-                    aria-label={isAr ? "فئات الخدمات" : "Service categories"}
-                  >
-                    {realServices.map((service, idx) => (
-                      <button
-                        key={service.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={selectedServiceIndex === idx}
-                        className={`db-inside-tab-item${selectedServiceIndex === idx ? " is-active" : ""}`}
-                        onClick={() => setSelectedServiceIndex(idx)}
-                      >
-                        <span className="db-tab-num">0{idx + 1}</span>
-                        <span className="db-tab-title">{service.title}</span>
-                        {service.status === "soon" && !isAdmin ? (
-                          <span className="db-soon-pill">{isAr ? "قريبًا" : "Soon"}</span>
-                        ) : (
-                          <span className="db-tab-arrow" aria-hidden="true">↖</span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-
-                  {activeService && (
-                    <div className="db-inside-detail-card" aria-live="polite">
-                      <div className="db-inside-card-header">
-                        <span className="db-detail-kicker">
-                          {isAr ? "تفاصيل الخدمة المختارة" : "Selected Service Details"}
-                        </span>
-                        <h3>{activeService.title}</h3>
-                      </div>
-                      <p className="db-inside-card-desc">{activeService.description}</p>
-
-                      <div className="db-inside-card-actions">
-                        {activeService.status === "soon" && !isAdmin ? (
-                          <span className="db-soon-pill">
-                            {isAr ? "هذه الخدمة ستتوفر قريبًا" : "Coming soon"}
-                          </span>
-                        ) : (
-                          <Link
-                            className="db-inside-action-btn"
-                            href={resolvePlatformHref(
-                              activeService.status === "soon"
-                                ? activeService.previewHref
-                                : activeService.href,
-                            )}
-                            onClick={(e) =>
-                              handleAuthAwareNav(
-                                activeService.status === "soon"
-                                  ? activeService.previewHref
-                                  : activeService.href,
-                                true,
-                                e,
-                              )
-                            }
-                          >
-                            <span>
-                              {activeService.status === "soon"
-                                ? t("services.adminPreview")
-                                : activeService.id === "legal"
-                                  ? isAr
-                                    ? "اختر التخصص القانوني"
-                                    : "Choose legal specialty"
-                                  : isAr
-                                    ? "ابدأ طلب الخدمة"
-                                    : "Start service request"}
-                            </span>
-                            <span aria-hidden="true">↖</span>
-                          </Link>
-                        )}
-
-                        <button
-                          type="button"
-                          className="db-inside-secondary-btn"
-                          onClick={exitServicesDoor}
-                        >
-                          {isAr ? "الرجوع للخارج ↩" : "Return outside ↩"}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <footer className="db-inside-footer">
                 <p>
                   {isAr
-                    ? "جميع الخدمات تخضع للأنظمة والمعايير المعتمدة من الهيئة العامة للعقار (فال)."
-                    : "All services comply with Real Estate General Authority standards."}
+                    ? "منظومة متكاملة تجمع الإدارة الداخلية، والخريطة التفاعلية، والخدمات العقارية، واستقلالية العروض والطلبات."
+                    : "An integrated ecosystem uniting internal management, interactive mapping, real estate services, and independent offers and requests."}
                 </p>
-                <button
-                  type="button"
-                  className="db-inside-close-text"
-                  onClick={exitServicesDoor}
-                >
-                  {isAr ? "إغلاق والعودة للرئيسية ↩" : "Close and return to home ↩"}
-                </button>
-              </footer>
-            </div>
+              </div>
 
-            {/* About Us (Full content from /about + Digital Experience) */}
-            <section id="about" className="db-section db-about">
-              <span className="db-eyebrow">{isAr ? "03 / من نحن" : "03 / ABOUT US"}</span>
-              <div className="db-about-layout">
-                <h2>
-                  {isAr ? (
-                    <>
-                      تقنية تقرّبك.
-                      <br />
-                      وتفاصيل
-                      <br />
-                      <em>تطمئنك.</em>
-                    </>
-                  ) : (
-                    <>
-                      Technology that brings
-                      <br />
-                      clarity and
-                      <br />
-                      <em>confidence.</em>
-                    </>
-                  )}
-                </h2>
-
-                <div>
-                  <h3>{isAr ? "الوساطة الرقمية السعودية" : "Saudi Digital Brokerage"}</h3>
-                  <p>
-                    {isAr
-                      ? 'نحن منصة "الوساطة الرقمية" منصة سعودية متخصصة في قطاع تكنولوجيا العقار انطلقنا لنقدم نموذجاً متطوراً يجمع بين الحلول التقنية المبتكرة والالتزام بالأنظمة، حيث نوفر بيئة رقمية متكاملة لخدمات الوساطة وإدارة العقارات، تهدف إلى تسهيل التعاملات العقارية، وتسريع إجراءاتها، ورفع كفاءتها، بما يضمن حقوق جميع الأطراف ويوفر تجربة مستخدم آمنة وموثوقة.'
-                      : 'We are "Digital Brokerage", a Saudi platform specializing in property technology. We launched to provide an advanced model merging innovative digital solutions with strict regulatory compliance, delivering a cohesive ecosystem for real estate brokerage and property operations.'}
-                  </p>
-                  <p>
-                    {isAr
-                      ? "ونعتمد في أعمالنا على بنية تحتية تقنية متقدمة تحمي البيانات وتضمن سرية المعلومات، مع التزامنا الكامل باللوائح والتشريعات التي تنظم القطاع العقاري في المملكة العربية السعودية، لنكون الشريك الرقمي الموثوق في تطوير التعاملات العقارية وتنظيمها."
-                      : "Our engineering foundation safeguards sensitive transactional data and adheres strictly to the regulatory statutes established across the Kingdom of Saudi Arabia, positioning our platform as a dependable digital partner in real estate governance."}
-                  </p>
-
-                  <details className="db-about-details">
-                    <summary>
-                      {isAr
-                        ? "تعرّف على المنصة وإمكاناتها والتجربة الرقمية"
-                        : "Explore platform capabilities and digital experience"}
-                    </summary>
-
-                    <div className="db-digital-highlight">
-                      <h3>
-                        {isAr
-                          ? "البنية التقنية للبيانات العقارية"
-                          : "Real Estate Intelligence Engine"}
-                      </h3>
-                      <p>
-                        {isAr
-                          ? "تجربة رقمية موحدة تجمع بين الخرائط الذكية ومسح الأحياء المدعوم بالذكاء الاصطناعي. تبدأ العملية بمسح الحي جغرافياً، ليقوم النظام بتحليل البيانات وتحويلها إلى مسار متكامل يشمل الخرائط التفاعلية والتقارير الفنية المؤتمتة لدعم اتخاذ القرار."
-                          : "A unified digital experience combining smart maps and AI-assisted district scanning. The system processes spatial parameters into interactive maps and automated technical reports to support decisive actions."}
-                      </p>
-                    </div>
-
-                    <h3>
-                      {isAr
-                        ? "كل جزء في المنصة يخدم قراراً أو إجراءً داخل الرحلة العقارية."
-                        : "Every platform component powers a concrete decision in the real estate journey."}
-                    </h3>
-                    <p>
-                      {isAr
-                        ? "صُممت المنصة لتكامل أقسامها وترابطها، بما يضمن ربط كافة الإجراءات والعمليات بسياقها التنظيمي داخل النظام، لتوفير تجربة شاملة تمكّن المستفيدين عبر المسارات التالية:"
-                        : "Built for systemic cohesion, our architecture connects every procedure directly to its verifiable regulatory record across four primary functional pillars:"}
-                    </p>
-
-                    {ABOUT_CAPABILITIES.map((item) => (
-                      <div key={item.titleEn}>
-                        <h3>{isAr ? item.titleAr : item.titleEn}</h3>
-                        <p>{isAr ? item.textAr : item.textEn}</p>
-                        <ul>
-                          {(isAr ? item.pointsAr : item.pointsEn).map((pt) => (
-                            <li key={pt}>{pt}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-
-                    <h3>
-                      {isAr
-                        ? "هدفنا أن تكون كل خطوة عقارية قابلة للفهم، المتابعة، والتوثيق."
-                        : "Our objective: make every real estate step transparent, trackable, and documented."}
-                    </h3>
-                    <p>
-                      {isAr
-                        ? "تجمع الوساطة الرقمية الأدوات التي يحتاجها المستفيد ومقدم الخدمة في منصة واحدة؛ لتتحول العملية العقارية من إجراءات متفرقة إلى تجربة تشغيل واضحة ومتكاملة."
-                        : "Digital Brokerage consolidates the verified toolsets required by both clients and licensed practitioners, transforming disparate procedures into an integrated operational workflow."}
-                    </p>
-                  </details>
-                </div>
+              <div className="db-offer-grid">
+                {PLATFORM_OFFERS.map((item) => (
+                  <article key={item.num} className="db-offer-card">
+                    <span className="db-offer-num">{item.num}</span>
+                    <h3>{isAr ? item.titleAr : item.titleEn}</h3>
+                    <p>{isAr ? item.descriptionAr : item.descriptionEn}</p>
+                  </article>
+                ))}
               </div>
             </section>
 
             {/* Landscape CTA */}
             <section className="db-landscape">
               <img
-                src="/artworks/banan/banan-penthouse-terrace.jpg"
+                src="/artworks/banan/banan-smart-district.jpg"
                 width={1376}
                 height={768}
                 alt={
                   isAr
-                    ? "تصوّر معماري لشرفة سكنية بألوان طبيعية"
-                    : "Architectural visualization of a residential terrace"
+                    ? "تصوّر معماري لحي حضري حديث في المملكة بألوان المنصة"
+                    : "Architectural visualization of a modern Saudi urban district"
                 }
                 loading="lazy"
               />

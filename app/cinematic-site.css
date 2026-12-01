@@ -26,7 +26,7 @@ main[data-cinematic-family] {
   --cinematic-family-surface: var(--card, #fff);
   --cinematic-family-line: var(--border, #ddd);
   min-width: 0;
-  background: var(--cinematic-family-canvas);
+  background: transparent;
 }
 main[data-cinematic-family] ::selection {
   background: color-mix(in srgb, var(--cinematic-family-accent) 23%, transparent);
@@ -77,10 +77,10 @@ main[data-cinematic-family] :where(.calm-primary, [data-slot="button"]):active {
 
 /* Routes without bespoke cinematic hero still share the site material and accents. */
 html:not(.dark) main[data-cinematic-family] > .calm-page:not(.cinematic-public):not(.cinematic-dashboard):not(.cinematic-offers):not(.cinematic-services) {
-  background: radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--cinematic-family-accent) 7%, transparent), transparent 32%), var(--site-light-background, #dbe4f2);
+  background: transparent;
 }
 html.dark main[data-cinematic-family] > .calm-page:not(.cinematic-public):not(.cinematic-dashboard):not(.cinematic-offers):not(.cinematic-services) {
-  background: radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--cinematic-family-accent) 8%, transparent), transparent 32%), #0f172a;
+  background: transparent;
 }
 
 /* The existing dashboard charts already expose four categories; restore their site colors. */

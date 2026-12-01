@@ -36,7 +36,29 @@ html:not(.dark) {
   z-index: -1;
   stroke-width: 1;
 }
-html:not(.dark) .calm-page { background-color: var(--light-canvas); }
+html:not(.dark) .calm-page,
+.dark .calm-page,
+.calm-page,
+main[data-appearance-content],
+main[data-cinematic-family],
+html:not(.dark) .home-public,
+html:not(.dark) .home-dashboard {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+}
+
+.platform-fixed-bg-img {
+  opacity: 0.14;
+  filter: grayscale(100%) contrast(1.06);
+  mix-blend-mode: multiply;
+}
+
+.dark .platform-fixed-bg-img {
+  opacity: 0.13;
+  filter: grayscale(100%) invert(1) contrast(1.1);
+  mix-blend-mode: screen;
+}
 html:not(.dark) .calm-screen .calm-icon {
   background-color: var(--brand-tint);
   color: var(--brand-accent);

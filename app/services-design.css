@@ -23,7 +23,7 @@ html:not(.dark) .services-form-root {
   --muted-foreground: #667277;
   --border: #d7dad4;
   --services-ink: #24333d;
-  background: var(--site-light-background, #dbe4f2) !important;
+  background: transparent !important;
   color: #24333d;
 }
 
@@ -35,7 +35,7 @@ html.dark .services-page {
   --muted-foreground: #acbac7;
   --border: #354554;
   --services-ink: #edf1f5;
-  background: linear-gradient(140deg, #101827, #0f172a);
+  background: transparent !important;
 }
 
 html:not(.dark) .services-page .services-card {

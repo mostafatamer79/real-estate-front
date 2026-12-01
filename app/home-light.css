@@ -1,7 +1,7 @@
 /* Homepage refinements are deliberately limited to the daylight appearance. */
 html:not(.dark) .home-dashboard {
   padding-top: 28px;
-  background: var(--site-light-background, #dbe4f2);
+  background: transparent;
 }
 
 html:not(.dark) .home-greeting {

@@ -663,7 +663,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
             {language === "ar" ? "رجوع" : "Back"}
           </button>
 
-          <div className="max-w-2xl space-y-3">
+          <div className="w-full space-y-3">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-600/20 text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>{language === "ar" ? routeMeta.badgeAr : routeMeta.badgeEn}</span>
@@ -678,7 +678,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
 
           {/* Sub-Navigation Bar */}
           <nav
-            className={`${styles.subNavBar} mt-8 max-w-3xl`}
+            className={`${styles.subNavBar} mt-8 w-full`}
             role="tablist"
             aria-label={language === "ar" ? "أقسام خدمة العملاء" : "Customer service sections"}
           >

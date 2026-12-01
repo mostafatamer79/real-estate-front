@@ -78,10 +78,7 @@
 }
 
 html:not(.dark) .calm-page {
-  background:
-    radial-gradient(900px 420px at 100% -10%, rgb(225 225 225 / 0.42), transparent 67%),
-    radial-gradient(720px 360px at -12% 28%, rgb(235 235 235 / 0.36), transparent 72%),
-    var(--light-canvas);
+  background: transparent;
 }
 
 html:not(.dark) .calm-screen {

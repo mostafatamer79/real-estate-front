@@ -51,7 +51,7 @@
   isolation: isolate;
   width: 100%;
   min-height: 100dvh;
-  background-color: var(--oo-page-bg) !important;
+  background-color: transparent !important;
   color: var(--oo-text-main) !important;
   overflow-x: clip;
 }

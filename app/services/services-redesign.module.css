@@ -9,10 +9,7 @@
   overflow-x: clip;
   isolation: isolate;
   min-height: 75dvh;
-  background:
-    radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--brand-sky, #8fc5e8) 28%, transparent) 0%, transparent 46%),
-    radial-gradient(circle at 88% 18%, color-mix(in srgb, var(--brand-blue, #246ba3) 12%, transparent) 0%, transparent 42%),
-    linear-gradient(180deg, #eef6fc 0%, var(--brand-tint, #dcebf7) 100%);
+  background: transparent;
   color: var(--network-ink);
 }
 
@@ -23,10 +20,7 @@
   --network-muted: #b9c7d8;
   --network-line: var(--brand-line, #365572);
   --network-accent: var(--brand-accent, #8fc5e8);
-  background:
-    radial-gradient(circle at 12% 10%, rgba(143, 197, 232, 0.12) 0%, transparent 46%),
-    radial-gradient(circle at 88% 18%, rgba(36, 107, 163, 0.16) 0%, transparent 42%),
-    linear-gradient(180deg, #0d1a2b 0%, var(--background, #101827) 100%);
+  background: transparent;
 }
 
 .pageWatermark {

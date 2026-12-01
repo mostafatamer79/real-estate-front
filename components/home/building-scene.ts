@@ -36,12 +36,13 @@ export function createBuildingScene({
   container,
   onUnavailable,
 }: BuildingSceneOptions): BuildingSceneController {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "low-power" });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
   const isCoarseOrNarrow =
     window.matchMedia("(pointer: coarse)").matches || container.clientWidth < 768;
   const pixelRatio = Math.min(window.devicePixelRatio || 1, isCoarseOrNarrow ? 1 : 1.25);
 
   renderer.setPixelRatio(pixelRatio);
+  renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;
@@ -53,8 +54,7 @@ export function createBuildingScene({
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#e8e1d5");
-  scene.fog = new THREE.Fog("#e8e1d5", 65, 120);
+  scene.background = null;
 
   const envScene = new RoomEnvironment();
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -286,8 +286,9 @@ export function createBuildingScene({
     addBox(parent, 0.32 * scale, 0.65 * scale, 0.04, x + 0.58 * scale, 1.05 + 0.33 * scale, z + 0.68 * scale, metalMat);
   }
 
-  // Ground and plinth
-  addBox(scene, 120, 0.15, 120, 0, -0.6, 0, groundMat);
+  // Ground shadow catcher and plinth
+  const shadowFloorMat = new THREE.ShadowMaterial({ opacity: 0.08 });
+  addBox(scene, 120, 0.15, 120, 0, -0.6, 0, shadowFloorMat);
   addBox(rootGroup, 21, 0.3, 17, 0, -0.3, 0.6, stoneMat, true);
   addBox(rootGroup, 17.5, 0.2, 14, 0, -0.05, 0.4, slabMat, true);
   for (const side of [-1, 1]) {

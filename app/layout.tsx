@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as SonnerToaster } from "@/components/ui/sonner";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog-provider";
 import { SiteHeader, SiteFooter } from "@/components/HomeDemoChrome";
+import PlatformBackground from "@/components/PlatformBackground";
 import PageWrapper from "./src/components/PageWrapper";
 import AdminImpersonationReturn from "./src/components/AdminImpersonationReturn";
 import { LanguageProvider } from "@/context/LanguageContext";
@@ -66,34 +67,7 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background overscroll-none`}
         suppressHydrationWarning
       >
-        <div className="fixed inset-0 -z-10 pointer-events-none overflow-hidden select-none opacity-15">
-          {Array.from({ length: 30 }).map((_, i) => {
-            const left = `${(i * 137) % 100}%`;
-            const top = `${(i * 93) % 100}%`;
-            const size = 30 + (i % 4) * 15; // 30px to 75px
-            const maxOpacity = 0.02 + (i % 3) * 0.01; // 0.02 to 0.04
-            const rotate = `${180 + (i % 3) * 90}deg`;
-            
-            return (
-              <div
-                key={i}
-                className="absolute dark:invert"
-                style={{
-                  left,
-                  top,
-                  width: `${size}px`,
-                  height: `${size}px`,
-                  opacity: maxOpacity,
-                  transform: `rotate(${rotate})`,
-                  backgroundImage: "url('/icons/black.png')",
-                  backgroundSize: "contain",
-                  backgroundRepeat: "no-repeat",
-                  backgroundPosition: "center",
-                } as React.CSSProperties}
-              />
-            );
-          })}
-        </div>
+        <PlatformBackground />
         <SettingsProvider>
           <LanguageProvider>
             <NotificationProvider>
