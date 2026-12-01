@@ -59,6 +59,26 @@ html:not(.dark) .home-dashboard {
   filter: grayscale(100%) invert(1) contrast(1.1);
   mix-blend-mode: screen;
 }
+
+/* Keep the homepage architecture at the edges, quiet behind the copy. */
+.platform-background--home .platform-fixed-bg-img {
+  opacity: 0.055;
+  mask-image: radial-gradient(ellipse at 50% 38%, #0003 15%, #000 85%);
+}
+
+.dark .platform-background--home .platform-fixed-bg-img {
+  opacity: 0.07;
+}
+
+@media (max-width: 767px) {
+  .platform-background--home .platform-fixed-bg-img {
+    opacity: 0.035;
+  }
+
+  .dark .platform-background--home .platform-fixed-bg-img {
+    opacity: 0.045;
+  }
+}
 html:not(.dark) .calm-screen .calm-icon {
   background-color: var(--brand-tint);
   color: var(--brand-accent);

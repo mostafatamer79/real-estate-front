@@ -27,7 +27,7 @@ export default function PlatformBackground() {
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-0 z-0 pointer-events-none overflow-hidden select-none"
+      className={`fixed inset-0 z-0 pointer-events-none overflow-hidden select-none${pathname === "/" ? " platform-background--home" : ""}`}
     >
       <div
         className="platform-fixed-bg-img absolute inset-0 bg-cover bg-center bg-no-repeat transition-opacity duration-500"

@@ -15,8 +15,8 @@
 .db-shell {
   --stone: #e3eaf4;
   --paper: #edf4fb;
-  --section-stone: rgba(227, 234, 244, 0.18);
-  --section-paper: rgba(237, 244, 251, 0.22);
+  --section-stone: rgba(227, 234, 244, 0.48);
+  --section-paper: rgba(237, 244, 251, 0.56);
   --ink: #102b46;
   --sage: #246ba3;
   --green: #246ba3;
@@ -56,8 +56,8 @@
 .dark .db-shell {
   --stone: #101827;
   --paper: #162235;
-  --section-stone: rgba(16, 24, 39, 0.28);
-  --section-paper: rgba(22, 34, 53, 0.32);
+  --section-stone: rgba(16, 24, 39, 0.62);
+  --section-paper: rgba(22, 34, 53, 0.68);
   --ink: #edf4fb;
   --sage: #8fc5e8;
   --green: #246ba3;
@@ -203,6 +203,17 @@
   margin-bottom: 16px;
 }
 
+.db-section > .db-eyebrow::before,
+.db-portal-copy > .db-eyebrow::before {
+  content: "";
+  display: inline-block;
+  width: 28px;
+  height: 1px;
+  margin-inline-end: 12px;
+  vertical-align: middle;
+  background: var(--sage);
+}
+
 .db-latin {
   display: block;
   direction: ltr;
@@ -218,7 +229,7 @@
   gap: 28px;
   min-height: 52px;
   padding: 12px 24px;
-  border-radius: 2px;
+  border-radius: 6px;
   font-weight: 600;
   border: 1px solid var(--green);
 }
@@ -226,6 +237,7 @@
 .db-primary {
   background: var(--green);
   color: #ffffff;
+  box-shadow: 0 6px 18px -10px var(--ink);
 }
 
 .db-outline {
@@ -311,6 +323,7 @@
   border-bottom: 1px solid var(--header-border);
   background: rgba(227, 234, 244, 0.78);
   backdrop-filter: blur(12px);
+  box-shadow: 0 4px 24px rgba(16, 43, 70, 0.035);
 }
 
 .dark .db-masthead {
@@ -766,16 +779,16 @@
   position: absolute;
   inset: 0;
   clip-path: ellipse(
-    calc(29% + var(--open) * 80%) calc(43% + var(--open) * 65%) at
-      calc(29% + var(--open) * 21%) 52%
+    calc(25% + var(--open) * 80%) calc(43% + var(--open) * 65%) at
+      calc(27% + var(--open) * 23%) 52%
   );
   z-index: -1;
 }
 
 [dir="ltr"] .db-portal-photo {
   clip-path: ellipse(
-    calc(29% + var(--open) * 80%) calc(43% + var(--open) * 65%) at
-      calc(71% - var(--open) * 21%) 52%
+    calc(25% + var(--open) * 80%) calc(43% + var(--open) * 65%) at
+      calc(73% - var(--open) * 23%) 52%
   );
 }
 
@@ -794,8 +807,8 @@
 .db-portal-ring {
   position: absolute;
   top: 52%;
-  left: 29%;
-  width: 57vw;
+  left: 27%;
+  width: 51vw;
   height: 89vh;
   border-radius: 50%;
   border: 1px solid var(--portal-ring);
@@ -805,7 +818,7 @@
 }
 
 [dir="ltr"] .db-portal-ring {
-  left: 71%;
+  left: 73%;
 }
 
 .db-portal-copy {
@@ -825,8 +838,25 @@
 }
 
 .db-portal-copy h1 {
-  font-size: clamp(44px, 6.2vw, 96px);
+  font-size: clamp(44px, 5.3vw, 80px);
   margin-bottom: 24px;
+}
+
+.db-portal-copy > .db-eyebrow {
+  color: var(--muted);
+}
+
+.db-portal-copy .db-outline {
+  background: var(--green);
+  border-color: var(--green);
+  color: #ffffff;
+  box-shadow: 0 8px 24px -14px var(--ink);
+}
+
+.db-portal-copy .db-outline:hover {
+  background: var(--green-hover);
+  border-color: var(--green-hover);
+  color: #ffffff;
 }
 
 [dir="ltr"] .db-portal-copy h1 {
@@ -881,6 +911,8 @@
   font-size: 12px;
   gap: 16px;
   opacity: var(--fade);
+  border-top: 1px solid var(--header-border);
+  padding-top: 16px;
 }
 
 .db-portal-bottom > span:last-child {
@@ -1160,8 +1192,10 @@
 
 .db-node-detail {
   margin-top: 48px;
-  padding-top: 32px;
+  padding: 32px;
   border-top: 1px solid var(--line);
+  border-radius: 0 0 12px 12px;
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2718,7 +2752,11 @@
   }
 
   .db-portal-photo {
-    clip-path: ellipse(45% 48% at 29% 55%);
+    clip-path: ellipse(25% 43% at 27% 52%);
+  }
+
+  [dir="ltr"] .db-portal-photo {
+    clip-path: ellipse(25% 43% at 73% 52%);
   }
 
   .db-portal-ring,
@@ -2773,7 +2811,8 @@
   }
 
   @media (max-width: 767px) {
-    .db-portal-photo {
+    .db-portal-photo,
+    [dir="ltr"] .db-portal-photo {
       clip-path: ellipse(45% 28% at 50% 76%);
     }
 
