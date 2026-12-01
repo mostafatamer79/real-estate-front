@@ -233,6 +233,7 @@ export default function PortalHome() {
   const [isEnteringDoor, setIsEnteringDoor] = useState(false);
   const [isInsideRoom, setIsInsideRoom] = useState(false);
   const [portalBusy, setPortalBusy] = useState(false);
+  const [servicesReady, setServicesReady] = useState(false);
   const [portalGeometry, setPortalGeometry] = useState({
     closedClip: "inset(160px 260px 160px 260px round 176px 176px 0px 0px)",
     originX: 50,
@@ -263,6 +264,8 @@ export default function PortalHome() {
   const supportDialogRef = useRef<HTMLDialogElement | null>(null);
   const lastFocusedBeforeDialogRef = useRef<HTMLElement | null>(null);
   const doorTimersRef = useRef<number[]>([]);
+  const servicesDialogRef = useRef<HTMLDialogElement | null>(null);
+  const doorTriggerRef = useRef<HTMLElement | null>(null);
 
   // Determine initial stage (Intro vs Home) without flashing 3D on back-navigation
   useEffect(() => {
@@ -583,13 +586,17 @@ export default function PortalHome() {
   }, []);
 
   const enterServicesDoor = useCallback(
-    (focusOnOpen = false) => {
+    (trigger?: HTMLElement) => {
+      if (portalBusy) return;
+      doorTriggerRef.current = trigger ?? document.activeElement as HTMLElement | null;
+      setServicesReady(false);
       clearDoorTimers();
       if (shouldReduceMotion) {
         measurePortalGeometry();
         setIsEnteringDoor(false);
         setDoorOpen(true);
         setIsInsideRoom(true);
+        setServicesReady(true);
         setPortalBusy(true);
         return;
       }
@@ -605,32 +612,30 @@ export default function PortalHome() {
       setPortalBusy(true);
       setDoorOpen(true);
 
-      const enterDelay = needsCenterScroll ? 380 : 280;
+      const enterDelay = 550;
 
       const tEnter = window.setTimeout(() => {
         measurePortalGeometry();
         setIsEnteringDoor(true);
         setIsInsideRoom(true);
-        if (focusOnOpen) {
-          requestAnimationFrame(() => {
-            const firstBtn = serviceCatsRef.current?.querySelector("button");
-            firstBtn?.focus({ preventScroll: true });
-          });
-        }
       }, enterDelay);
 
-      doorTimersRef.current = [tEnter];
+      const tReady = window.setTimeout(() => setServicesReady(true), 1500);
+      doorTimersRef.current = [tEnter, tReady];
     },
-    [clearDoorTimers, measurePortalGeometry, shouldReduceMotion],
+    [clearDoorTimers, measurePortalGeometry, shouldReduceMotion, portalBusy],
   );
 
   const exitServicesDoor = useCallback(() => {
     clearDoorTimers();
-    if (shouldReduceMotion) {
+    setServicesReady(false);
+    if (shouldReduceMotion || !isInsideRoom) {
       setIsEnteringDoor(false);
       setIsInsideRoom(false);
       setDoorOpen(false);
-      setPortalBusy(false);
+      if (!isInsideRoom) {
+        setPortalBusy(false);
+      }
       return;
     }
 
@@ -642,42 +647,46 @@ export default function PortalHome() {
       setDoorOpen(false);
     }, 360);
 
-    const tUnlock = window.setTimeout(() => {
-      setPortalBusy(false);
-      requestAnimationFrame(() => {
-        document.getElementById("door-toggle")?.focus({ preventScroll: true });
-      });
-    }, 680);
-
-    doorTimersRef.current = [tCloseDoor, tUnlock];
-  }, [clearDoorTimers, measurePortalGeometry, shouldReduceMotion]);
+    doorTimersRef.current = [tCloseDoor];
+  }, [clearDoorTimers, measurePortalGeometry, shouldReduceMotion, isInsideRoom]);
 
   const toggleServicesDoor = useCallback(
-    (focusOnOpen = false) => {
+    (trigger: HTMLElement) => {
       if (doorOpen || isInsideRoom || isEnteringDoor) {
         exitServicesDoor();
       } else {
-        enterServicesDoor(focusOnOpen);
+        enterServicesDoor(trigger);
       }
     },
     [doorOpen, isInsideRoom, isEnteringDoor, exitServicesDoor, enterServicesDoor],
   );
 
   useEffect(() => {
-    if (!isInsideRoom && !portalBusy) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        exitServicesDoor();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    const prevOverflow = document.body.style.overflow;
+    if (!portalBusy) return;
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = prevOverflow;
+    const cancelOpening = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isInsideRoom) exitServicesDoor();
     };
-  }, [isInsideRoom, portalBusy, exitServicesDoor]);
+    window.addEventListener("keydown", cancelOpening);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", cancelOpening);
+    };
+  }, [portalBusy, isInsideRoom, exitServicesDoor]);
+
+  useEffect(() => {
+    if (portalBusy || !doorTriggerRef.current) return;
+    const trigger = doorTriggerRef.current;
+    const frame = requestAnimationFrame(() => trigger.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [portalBusy]);
+
+  useEffect(() => {
+    const dialog = servicesDialogRef.current;
+    if (isInsideRoom && dialog && !dialog.open) dialog.showModal();
+    if (servicesReady) dialog?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+  }, [isInsideRoom, servicesReady]);
 
   // Support dialog controls
   const openSupportDialog = () => {
@@ -1312,7 +1321,7 @@ export default function PortalHome() {
                       shouldReduceMotion
                         ? undefined
                         : {
-                            opacity: doorOpen ? 1 : 0,
+                            opacity: doorOpen ? 1 : 0.35,
                             scale: doorOpen ? 1.08 : 0.92,
                           }
                     }
@@ -1349,6 +1358,7 @@ export default function PortalHome() {
                   <motion.button
                     type="button"
                     id="door-toggle"
+                    disabled={portalBusy}
                     className={`db-wood-door${doorOpen ? " open" : ""}`}
                     aria-expanded={doorOpen || isInsideRoom}
                     aria-controls="door-categories"
@@ -1362,22 +1372,20 @@ export default function PortalHome() {
                           : "Open services door and step inside"
                     }
                     animate={
-                      shouldReduceMotion
-                        ? { rotateY: doorOpen ? (isAr ? -110 : 110) : 0 }
-                        : { rotateY: doorOpen ? (isAr ? -110 : 110) : 0 }
+                      { rotateY: doorOpen ? (isAr ? -110 : 110) : (isAr ? -12 : 12) }
                     }
                     whileHover={
                       shouldReduceMotion || doorOpen
                         ? undefined
-                        : { rotateY: isAr ? -6 : 6 }
+                        : { rotateY: isAr ? -18 : 18 }
                     }
                     whileTap={shouldReduceMotion ? undefined : { scale: 0.992 }}
                     transition={
                       shouldReduceMotion
                         ? { duration: 0 }
-                        : { type: "spring", stiffness: 125, damping: 19, mass: 1.1 }
+                        : { duration: 0.5, ease: [0.22, 1, 0.36, 1] }
                     }
-                    onClick={() => toggleServicesDoor(false)}
+                    onClick={(event) => toggleServicesDoor(event.currentTarget)}
                   >
                     <span className="db-door-face db-door-front">
                       <motion.span
@@ -1390,15 +1398,6 @@ export default function PortalHome() {
                         }
                         transition={{ type: "spring", stiffness: 320, damping: 22 }}
                       />
-                      <span className="db-door-prompt">
-                        {doorOpen || isInsideRoom
-                          ? isAr
-                            ? "اضغط لإغلاق الباب"
-                            : "Click to close"
-                          : isAr
-                            ? "افتح لتكتشف ↖"
-                            : "Open to explore ↖"}
-                      </span>
                     </span>
                     <span className="db-door-face db-door-back" aria-hidden="true" />
                     <span className="db-door-edge" aria-hidden="true" />
@@ -1437,7 +1436,7 @@ export default function PortalHome() {
                       id="open-door"
                       aria-expanded={doorOpen || isInsideRoom}
                       aria-controls="door-categories"
-                      onClick={() => enterServicesDoor(true)}
+                      onClick={(event) => enterServicesDoor(event.currentTarget)}
                     >
                       {isAr ? "اكتشف خدمات المنصة ←" : "Explore Platform Services →"}
                     </button>
@@ -1510,11 +1509,16 @@ export default function PortalHome() {
             </section>
 
             {/* Immersive Walkthrough Interior Stage ("كني دخلت صدق") */}
-            <AnimatePresence>
+            <AnimatePresence onExitComplete={() => {
+              setPortalBusy(false);
+            }}>
               {isInsideRoom && (
-                <motion.div
+                <motion.dialog
+                  ref={servicesDialogRef}
+                  onCancel={(event) => { event.preventDefault(); exitServicesDoor(); }}
                   key="inside-portal-overlay"
-                  className="db-inside-portal-overlay is-active"
+                  className={`db-inside-portal-overlay is-active${servicesReady ? " is-ready" : ""}`}
+                  tabIndex={-1}
                   role="dialog"
                   aria-modal="true"
                   aria-label={isAr ? "بهو الخدمات العقارية الداخلي" : "Interior Services Hall"}
@@ -1579,7 +1583,13 @@ export default function PortalHome() {
                     transition={{ duration: 0.55 }}
                   />
 
+                  {!servicesReady && (
+                    <div className="db-services-arrival" role="status">
+                      <p>{isAr ? "لكل احتياج باب مفتوح." : "For every need, an open door."}</p>
+                    </div>
+                  )}
                   <motion.header
+                    inert={!servicesReady}
                     className="db-inside-topbar"
                     initial={shouldReduceMotion ? undefined : { opacity: 0, y: -14 }}
                     animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
@@ -1590,15 +1600,6 @@ export default function PortalHome() {
                     }
                     transition={{ duration: 0.45, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
                   >
-                    <div className="db-inside-brand">
-                      <span className="db-inside-badge">
-                        {isAr ? "02 / بهو الخدمات العقارية" : "02 / INTERIOR SERVICES HALL"}
-                      </span>
-                      <span className="db-inside-location">
-                        {isAr ? "أنت الآن داخل فضاء الخدمات" : "You have stepped inside"}
-                      </span>
-                    </div>
-
                     <button
                       type="button"
                       className="db-inside-exit-button"
@@ -1613,6 +1614,7 @@ export default function PortalHome() {
                   </motion.header>
 
                   <motion.div
+                    inert={!servicesReady}
                     className="db-inside-content"
                     initial={shouldReduceMotion ? undefined : { opacity: 0, y: 18 }}
                     animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
@@ -1630,15 +1632,11 @@ export default function PortalHome() {
                       <h2>
                         {isAr ? (
                           <>
-                            خدمات متكاملة.
-                            <br />
-                            ترافق كل خطوة في رحلتك.
+                            حلول خدمية شاملة تدعم عقارك في كل المراحل.
                           </>
                         ) : (
                           <>
-                            Integrated Services.
-                            <br />
-                            Accompanying every step of your journey.
+                            Comprehensive service solutions supporting your property at every stage.
                           </>
                         )}
                       </h2>
@@ -1652,15 +1650,14 @@ export default function PortalHome() {
                     <div className="db-inside-services-grid">
                       <div
                         className="db-inside-tabs"
-                        role="tablist"
+                        role="group"
                         aria-label={isAr ? "فئات الخدمات" : "Service categories"}
                       >
                         {realServices.map((service, idx) => (
                           <motion.button
                             key={service.id}
                             type="button"
-                            role="tab"
-                            aria-selected={selectedServiceIndex === idx}
+                            aria-pressed={selectedServiceIndex === idx}
                             className={`db-inside-tab-item${selectedServiceIndex === idx ? " is-active" : ""}`}
                             initial={
                               shouldReduceMotion
@@ -1756,32 +1753,7 @@ export default function PortalHome() {
                       </AnimatePresence>
                     </div>
                   </motion.div>
-
-                  <motion.footer
-                    className="db-inside-footer"
-                    initial={shouldReduceMotion ? undefined : { opacity: 0, y: 12 }}
-                    animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
-                    exit={
-                      shouldReduceMotion
-                        ? undefined
-                        : { opacity: 0, transition: { duration: 0.14 } }
-                    }
-                    transition={{ duration: 0.42, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                  >
-                    <p>
-                      {isAr
-                        ? "جميع الخدمات تخضع للأنظمة والمعايير المعتمدة من الهيئة العامة للعقار (فال)."
-                        : "All services comply with Real Estate General Authority standards."}
-                    </p>
-                    <button
-                      type="button"
-                      className="db-inside-close-text"
-                      onClick={exitServicesDoor}
-                    >
-                      {isAr ? "إغلاق والعودة للرئيسية ↩" : "Close and return to home ↩"}
-                    </button>
-                  </motion.footer>
-                </motion.div>
+                </motion.dialog>
               )}
             </AnimatePresence>
 

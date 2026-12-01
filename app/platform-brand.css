@@ -60,6 +60,11 @@ html:not(.dark) .home-dashboard {
   mix-blend-mode: screen;
 }
 
+/* Begin the fixed homepage artwork below the introductory hero. */
+.platform-background--home {
+  clip-path: inset(var(--home-background-top, 100vh) 0 0);
+}
+
 /* Keep the homepage architecture at the edges, quiet behind the copy. */
 .platform-background--home .platform-fixed-bg-img {
   opacity: 0.055;
