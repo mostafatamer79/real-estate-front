@@ -12,13 +12,17 @@ export default async function Home() {
   const settings = await getSeoSettings();
   const links = Object.entries(PUBLIC_PAGES).filter(([path]) => path !== "/" && isPageEnabled(path, settings));
   return (
-    <div className="min-h-screen bg-slate-950 text-white" dir="rtl">
+    {/* Update 27 — ASSUMPTION, pending the client's login notes: the rest of
+        the page (after the hero / big-image section) sits on one fixed, plain
+        background layer, with no shifting per-section glows. */}
+    <div className="relative min-h-screen text-white" dir="rtl">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 bg-slate-950" />
       <HomeRedirect />
       <JsonLd data={{ "@context": "https://schema.org", "@graph": [
         { "@type": "Organization", "@id": absoluteUrl("/#organization"), name: SITE_NAME, alternateName: "Digital Brokerage", url: absoluteUrl("/"), logo: absoluteUrl("/icons/icon-512x512.png") },
         { "@type": "WebSite", "@id": absoluteUrl("/#website"), name: SITE_NAME, alternateName: "Digital Brokerage", url: absoluteUrl("/"), inLanguage: "ar-SA", publisher: { "@id": absoluteUrl("/#organization") } },
       ] }} />
-      <div className="mx-auto max-w-6xl px-6 py-16 sm:py-24">
+      <div className="relative z-10 mx-auto max-w-6xl px-6 py-16 sm:py-24">
         <div className="flex items-center justify-between gap-5 mb-16">
           <Image src="/icons/white.png" alt={SITE_NAME} width={180} height={70} className="h-16 w-auto object-contain" priority />
           <Link href="/login" className="rounded-xl border border-white/20 px-5 py-3 hover:bg-white/10">تسجيل الدخول</Link>
