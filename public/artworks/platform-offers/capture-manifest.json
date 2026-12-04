@@ -1,0 +1,213 @@
+{
+  "source": "Actual local website; synthetic demo account/data; OpenStreetMap tiles",
+  "native8kViewport": {
+    "width": 1920,
+    "height": 1440,
+    "deviceScaleFactor": 4
+  },
+  "routes": {
+    "management": "/department-hub",
+    "map": "/scan-map",
+    "services": "/services",
+    "offers": "/offers"
+  },
+  "optimization": {
+    "format": "WebP",
+    "quality": 84,
+    "batchSize": 4
+  },
+  "assets": [
+    {
+      "file": "management-ar-dark-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 534888
+    },
+    {
+      "file": "management-ar-dark.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 233616
+    },
+    {
+      "file": "management-ar-light-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 541006
+    },
+    {
+      "file": "management-ar-light.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 233092
+    },
+    {
+      "file": "management-en-dark-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 556188
+    },
+    {
+      "file": "management-en-dark.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 249456
+    },
+    {
+      "file": "management-en-light-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 590908
+    },
+    {
+      "file": "management-en-light.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 261592
+    },
+    {
+      "file": "map-ar-dark-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 2617088
+    },
+    {
+      "file": "map-ar-dark.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 905062
+    },
+    {
+      "file": "map-ar-light-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 2821800
+    },
+    {
+      "file": "map-ar-light.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 983910
+    },
+    {
+      "file": "map-en-dark-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 2610376
+    },
+    {
+      "file": "map-en-dark.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 906042
+    },
+    {
+      "file": "map-en-light-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 2810178
+    },
+    {
+      "file": "map-en-light.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 987252
+    },
+    {
+      "file": "offers-ar-dark-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 407162
+    },
+    {
+      "file": "offers-ar-dark.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 160936
+    },
+    {
+      "file": "offers-ar-light-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 753030
+    },
+    {
+      "file": "offers-ar-light.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 323238
+    },
+    {
+      "file": "offers-en-dark-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 424288
+    },
+    {
+      "file": "offers-en-dark.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 175496
+    },
+    {
+      "file": "offers-en-light-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 771224
+    },
+    {
+      "file": "offers-en-light.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 338926
+    },
+    {
+      "file": "services-ar-dark-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 759862
+    },
+    {
+      "file": "services-ar-dark.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 331434
+    },
+    {
+      "file": "services-ar-light-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 779602
+    },
+    {
+      "file": "services-ar-light.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 338354
+    },
+    {
+      "file": "services-en-dark-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 783966
+    },
+    {
+      "file": "services-en-dark.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 352746
+    },
+    {
+      "file": "services-en-light-8k.webp",
+      "width": 7680,
+      "height": 5760,
+      "bytes": 815292
+    },
+    {
+      "file": "services-en-light.webp",
+      "width": 3840,
+      "height": 2880,
+      "bytes": 366854
+    }
+  ]
+}

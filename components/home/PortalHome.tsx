@@ -4,18 +4,21 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { toast } from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/context/LanguageContext";
 import { useSettings } from "@/context/SettingsContext";
 import { opinionApi } from "@/lib/api";
-import { loginHref, requestTrackingHref, safeReturnTo } from "@/lib/auth-navigation";
-import { validateOpinionForm } from "@/lib/redesign-chat11-content";
-import BuildingIntro from "./BuildingIntro";
+import { loginHref, safeReturnTo } from "@/lib/auth-navigation";
+import HelpfulRating, { type HelpfulRatingFeedback } from "@/components/kokonutui/helpful-rating";
+import { isPublicBrowsingPath } from "@/lib/seo";
 import Footer from "@/app/src/components/Footer";
+import NocheHero from "./NocheHero";
+import HomeHeader from "./HomeHeader";
+import HowItWorks from "./HowItWorks";
+import PlatformOfferShowcase from "./PlatformOfferShowcase";
+import { Mark, MarkerText } from "@/components/kokonutui/marker-text";
 import "./portal-home.css";
 
-type ViewMode = "intro" | "home";
 type FeatureNodeId = "offers" | "services" | "internal" | "requests";
 
 interface FeatureNode {
@@ -123,9 +126,9 @@ const ABOUT_CAPABILITIES = [
     titleAr: "المحفظة والمالية",
     titleEn: "Wallet & Financials",
     textAr:
-      "تبدأ الدورة بضبط التعاملات؛ حيث تغطي المحفظة الفواتير، والعمولات، والملفات، والاستثمارات، مما يتيح للمستفيدين تتبع الحركة المالية والتدفقات النقدية بدقة ووضوح.",
+      "راجع الفواتير والعمولات والمستندات والاستثمارات المرتبطة بحسابك، واحتفظ بتفاصيلها في مكان واحد.",
     textEn:
-      "The transaction lifecycle begins with verified financial governance: invoices, commissions, escrow documents, and property investments, enabling transparent cash flow tracking.",
+      "Keep invoices, commissions, documents, and investments together, with their details available in your account.",
     pointsAr: ["فواتير", "عمولات", "مستندات", "استثمارات"],
     pointsEn: ["Invoices", "Commissions", "Documents", "Investments"],
   },
@@ -133,9 +136,9 @@ const ABOUT_CAPABILITIES = [
     titleAr: "منظومة الخدمات العقارية",
     titleEn: "Professional Real Estate Services",
     textAr:
-      "توفر المنصة للمستفيدين منظومة متكاملة تشمل خدمات ما بعد الشراء، والخدمات القانونية، والبناء والمقاولات، وخدمات التسويق، وغيرها، مع إتاحة تسعير مستقل ومحدد لكل خدمة.",
+      "اختر من خدمات ما بعد الشراء والخدمات القانونية والبناء والتسويق وغيرها، وراجع متطلبات كل خدمة قبل تقديم طلبك.",
     textEn:
-      "Comprehensive professional service ecosystem encompassing post-purchase assistance, legal consulting, contracting and construction, and verified marketing with independent pricing per service.",
+      "Explore after-sales, legal, construction, marketing, and other property services. Review each service’s requirements before you apply.",
     pointsAr: [
       "خدمات ما بعد الشراء",
       "الخدمات القانونية",
@@ -149,9 +152,9 @@ const ABOUT_CAPABILITIES = [
     titleAr: "إدارة وطرح العروض",
     titleEn: "Property Offers & Listings",
     textAr:
-      "وفي الجانب العقاري التفاعلي، يتيح النظام للمستفيدين طرح عروضهم العقارية لتجمعها المنصة وتيسر إدارتها في مسار موحد، يسهل من خلاله متابعة حالة العرض، والتواصل اللحظي، وحفظ الملفات المرتبطة به.",
+      "أضف عروضك العقارية، وحدّث تفاصيلها، وتابع الملاحظات والتعديلات والمحادثات المرتبطة بها.",
     textEn:
-      "An interactive property marketplace enabling users to publish, manage, and track real estate offers within a unified pipeline with instant communication and verified records.",
+      "Create and manage property listings, keep track of notes and revisions, and discuss the details through real-time chat.",
     pointsAr: ["إضافة عروض", "إدارة العروض", "ملاحظات وتعديل", "تواصل مرن ولحظي"],
     pointsEn: ["Create offers", "Offer management", "Notes & revisions", "Real-time chat"],
   },
@@ -159,11 +162,11 @@ const ABOUT_CAPABILITIES = [
     titleAr: "طلبات الشراء والاستئجار",
     titleEn: "Property Requests & Inquiries",
     textAr:
-      "تمكن المنصة المستفيدين من تقديم طلباتهم العقارية بدقة، لتتولى المنصة فلترتها ومطابقتها ذكياً مع العروض المتاحة، تسريعاً لعملية التنفيذ وإتمام الصفقات.",
+      "وضّح متطلبات الشراء أو الاستئجار، وقدّم طلبك وتابع حالته، مع الرجوع إلى طلباتك السابقة عند الحاجة.",
     textEn:
-      "Targeted property requisition system that accurately captures buyer/renter requirements, intelligently matching them against verified listings for faster transaction closing.",
-    pointsAr: ["إضافة طلبات", "متابعة حالة الطلب", "مطابقة ذكية", "أرشيف الطلبات"],
-    pointsEn: ["Submit requests", "Status tracking", "Smart matching", "Request archive"],
+      "Describe what you want to buy or rent, submit your request, track its status, and revisit earlier requests when needed.",
+    pointsAr: ["إضافة طلبات", "متابعة حالة الطلب", "متطلبات العقار", "أرشيف الطلبات"],
+    pointsEn: ["Submit requests", "Status tracking", "Property requirements", "Request archive"],
   },
 ];
 
@@ -204,7 +207,6 @@ const PLATFORM_OFFERS = [
   },
 ] as const;
 
-const INTRO_SEEN_KEY = "db-intro-seen";
 const SECTION_HASHES = new Set([
   "portal",
   "platform",
@@ -223,17 +225,10 @@ export default function PortalHome() {
   const isAr = language === "ar";
   const isAdmin = user?.role === "admin";
 
-  const [view, setView] = useState<ViewMode | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [activeNodeId, setActiveNodeId] = useState<FeatureNodeId>("offers");
-  const [platformEntered, setPlatformEntered] = useState(false);
-  const [platformInView, setPlatformInView] = useState(false);
-  const [pageVisible, setPageVisible] = useState(true);
   const [doorOpen, setDoorOpen] = useState(false);
   const [isEnteringDoor, setIsEnteringDoor] = useState(false);
   const [isInsideRoom, setIsInsideRoom] = useState(false);
   const [portalBusy, setPortalBusy] = useState(false);
-  const [servicesReady, setServicesReady] = useState(false);
   const [portalGeometry, setPortalGeometry] = useState({
     closedClip: "inset(160px 260px 160px 260px round 176px 176px 0px 0px)",
     originX: 50,
@@ -243,21 +238,8 @@ export default function PortalHome() {
   const shouldReduceMotion = useReducedMotion();
 
   // Feedback form state (wired to opinionApi)
-  const [feedbackName, setFeedbackName] = useState("");
-  const [feedbackEmail, setFeedbackEmail] = useState("");
-  const [feedbackMessage, setFeedbackMessage] = useState("");
-  const [feedbackError, setFeedbackError] = useState<string | null>(null);
-  const [feedbackStatus, setFeedbackStatus] = useState<string | null>(null);
-  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
 
   const mainRef = useRef<HTMLElement | null>(null);
-  const headerRef = useRef<HTMLElement | null>(null);
-  const portalRef = useRef<HTMLElement | null>(null);
-  const platformRef = useRef<HTMLElement | null>(null);
-  const nodeButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const portalCopyRef = useRef<HTMLDivElement | null>(null);
-  const portalBottomRef = useRef<HTMLDivElement | null>(null);
-  const portalInsideRef = useRef<HTMLDivElement | null>(null);
   const doorSurroundRef = useRef<HTMLDivElement | null>(null);
   const doorInnerRef = useRef<HTMLDivElement | null>(null);
   const serviceCatsRef = useRef<HTMLDivElement | null>(null);
@@ -267,177 +249,21 @@ export default function PortalHome() {
   const servicesDialogRef = useRef<HTMLDialogElement | null>(null);
   const doorTriggerRef = useRef<HTMLElement | null>(null);
 
-  // Determine initial stage (Intro vs Home) without flashing 3D on back-navigation
+  // Preserve direct links to homepage sections.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
     const hashId = window.location.hash.replace(/^#/, "").split("/")[0];
-
-    if (params.get("intro") === "1" || hashId === "intro") {
-      setView("intro");
-      return;
+    if (SECTION_HASHES.has(hashId)) {
+      requestAnimationFrame(() => {
+        document.getElementById(hashId)?.scrollIntoView({ behavior: "auto" });
+      });
     }
-
-    if (params.get("view") === "home" || SECTION_HASHES.has(hashId)) {
-      try { sessionStorage.setItem(INTRO_SEEN_KEY, "1"); } catch {}
-      setView("home");
-      if (SECTION_HASHES.has(hashId)) {
-        requestAnimationFrame(() => {
-          document.getElementById(hashId)?.scrollIntoView({ behavior: "auto" });
-        });
-      }
-      return;
-    }
-
-    let seen = false;
-    try { seen = sessionStorage.getItem(INTRO_SEEN_KEY) === "1"; } catch {}
-    setView(seen ? "home" : "intro");
   }, []);
-
-  useEffect(() => {
-    const header = headerRef.current;
-    if (!header) return;
-    const measure = () => header.parentElement?.style.setProperty("--db-header-height", `${header.getBoundingClientRect().height}px`);
-    const observer = new ResizeObserver(measure);
-    observer.observe(header);
-    measure();
-    return () => observer.disconnect();
-  }, []);
-
-  const enterHome = useCallback(() => {
-    try {
-      sessionStorage.setItem(INTRO_SEEN_KEY, "1");
-    } catch {
-      // ignore storage failure
-    }
-    setMobileMenuOpen(false);
-    setView("home");
-    requestAnimationFrame(() => {
-      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
-      mainRef.current?.focus({ preventScroll: true });
-    });
-  }, []);
-
-  const replayIntro = useCallback(() => {
-    try {
-      sessionStorage.removeItem(INTRO_SEEN_KEY);
-    } catch {
-      // ignore storage failure
-    }
-    setMobileMenuOpen(false);
-    setView("intro");
-    requestAnimationFrame(() => {
-      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
-    });
-  }, []);
-
-  const scrollToSection = useCallback(
-    (sectionId: string) => {
-      setMobileMenuOpen(false);
-      if (view !== "home") {
-        try {
-          sessionStorage.setItem(INTRO_SEEN_KEY, "1");
-        } catch {
-          // ignore
-        }
-        setView("home");
-        requestAnimationFrame(() => {
-          const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-          document
-            .getElementById(sectionId)
-            ?.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
-        });
-        return;
-      }
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      document
-        .getElementById(sectionId)
-        ?.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
-    },
-    [view],
-  );
-
-  // Bidirectional scroll-driven circular stone portal animation
-  useEffect(() => {
-    if (view !== "home") return;
-    const portal = portalRef.current;
-    if (!portal) return;
-
-    const reduceMedia = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let rafId = 0;
-    let currentProgress = 0;
-    let lastTime = 0;
-
-    const renderPortal = (now: number) => {
-      rafId = 0;
-      if (document.hidden) return;
-
-      const rect = portal.getBoundingClientRect();
-      const targetProgress = Math.max(
-        0,
-        Math.min(1, -rect.top / Math.max(1, portal.offsetHeight - window.innerHeight)),
-      );
-      const dt = Math.min(64, now - (lastTime || now - 16));
-      lastTime = now;
-
-      currentProgress = reduceMedia.matches
-        ? 0
-        : currentProgress + (targetProgress - currentProgress) * (1 - Math.exp(-dt / 100));
-
-      const open = Math.max(0, Math.min(1, currentProgress / 0.8));
-      const fade = 1 - Math.max(0, Math.min(1, (currentProgress - 0.04) / 0.25));
-      const inside = Math.max(0, Math.min(1, (currentProgress - 0.38) / 0.22));
-
-      portal.style.setProperty("--open", String(open));
-      portal.style.setProperty("--fade", String(fade));
-      portal.style.setProperty("--inside", String(inside));
-
-      if (portalCopyRef.current) portalCopyRef.current.inert = fade < 0.1;
-      if (portalBottomRef.current) portalBottomRef.current.inert = fade < 0.1;
-      if (portalInsideRef.current) {
-        portalInsideRef.current.inert = inside < 0.7;
-        portalInsideRef.current.style.visibility = inside > 0.01 ? "visible" : "hidden";
-      }
-
-      if (Math.abs(targetProgress - currentProgress) > 0.0002 && !reduceMedia.matches) {
-        rafId = window.requestAnimationFrame(renderPortal);
-      }
-    };
-
-    const requestPortalFrame = () => {
-      if (!document.hidden && !rafId) {
-        rafId = window.requestAnimationFrame(renderPortal);
-      }
-    };
-
-    const onVisibilityChange = () => {
-      if (document.hidden) {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
-      } else {
-        requestPortalFrame();
-      }
-    };
-
-    window.addEventListener("scroll", requestPortalFrame, { passive: true });
-    window.addEventListener("resize", requestPortalFrame);
-    reduceMedia.addEventListener("change", requestPortalFrame);
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    requestPortalFrame();
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener("scroll", requestPortalFrame);
-      window.removeEventListener("resize", requestPortalFrame);
-      reduceMedia.removeEventListener("change", requestPortalFrame);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
-  }, [view]);
 
   // Auth-aware link resolution
   const resolvePlatformHref = useCallback(
     (target: string, requiresAuth = true) => {
-      if (!requiresAuth) return target;
       const safeTarget = safeReturnTo(target) || "/details";
+      if (!requiresAuth || isPublicBrowsingPath(safeTarget.split(/[?#]/)[0])) return safeTarget;
       return isAuthenticated ? safeTarget : loginHref(safeTarget);
     },
     [isAuthenticated],
@@ -445,7 +271,7 @@ export default function PortalHome() {
 
   const handleAuthAwareNav = useCallback(
     (target: string, requiresAuth: boolean, event: React.MouseEvent<HTMLAnchorElement>) => {
-      if (!requiresAuth || !authLoading) return;
+      if (!requiresAuth || isPublicBrowsingPath(target.split(/[?#]/)[0]) || !authLoading) return;
       let hasToken = false;
       try { hasToken = Boolean(localStorage.getItem("token")); } catch {}
       if (hasToken !== isAuthenticated) {
@@ -490,71 +316,6 @@ export default function PortalHome() {
 
   const activeService = realServices[selectedServiceIndex] || realServices[0];
 
-  // Observe #platform visibility for entrance sequence & pausing offscreen SVG animations
-  useEffect(() => {
-    if (view !== "home") return;
-    const section = platformRef.current;
-    if (!section) return;
-
-    const reduceMedia = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduceMedia.matches) {
-      setPlatformEntered(true);
-    }
-
-    const handleVisibility = () => {
-      setPageVisible(!document.hidden);
-    };
-    handleVisibility();
-    document.addEventListener("visibilitychange", handleVisibility);
-
-    if (typeof IntersectionObserver === "undefined") {
-      setPlatformEntered(true);
-      setPlatformInView(true);
-      return () => document.removeEventListener("visibilitychange", handleVisibility);
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          setPlatformInView(entry.isIntersecting);
-          if (entry.isIntersecting) {
-            setPlatformEntered(true);
-          }
-        }
-      },
-      { threshold: 0.14, rootMargin: "0px 0px -6% 0px" },
-    );
-
-    observer.observe(section);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener("visibilitychange", handleVisibility);
-    };
-  }, [view]);
-
-  const handleNodeKeyDown = (
-    index: number,
-    event: React.KeyboardEvent<HTMLButtonElement>,
-  ) => {
-    const total = FEATURE_NODES.length;
-    let nextIndex: number | null = null;
-    if (event.key === "ArrowRight") {
-      nextIndex = isAr ? (index - 1 + total) % total : (index + 1) % total;
-    } else if (event.key === "ArrowLeft") {
-      nextIndex = isAr ? (index + 1) % total : (index - 1 + total) % total;
-    } else if (event.key === "Home") {
-      nextIndex = 0;
-    } else if (event.key === "End") {
-      nextIndex = total - 1;
-    }
-    if (nextIndex !== null) {
-      event.preventDefault();
-      const targetNode = FEATURE_NODES[nextIndex];
-      setActiveNodeId(targetNode.id);
-      nodeButtonRefs.current[nextIndex]?.focus();
-    }
-  };
-
   const clearDoorTimers = useCallback(() => {
     for (const id of doorTimersRef.current) {
       window.clearTimeout(id);
@@ -589,14 +350,12 @@ export default function PortalHome() {
     (trigger?: HTMLElement) => {
       if (portalBusy) return;
       doorTriggerRef.current = trigger ?? document.activeElement as HTMLElement | null;
-      setServicesReady(false);
       clearDoorTimers();
       if (shouldReduceMotion) {
         measurePortalGeometry();
         setIsEnteringDoor(false);
         setDoorOpen(true);
         setIsInsideRoom(true);
-        setServicesReady(true);
         setPortalBusy(true);
         return;
       }
@@ -612,7 +371,7 @@ export default function PortalHome() {
       setPortalBusy(true);
       setDoorOpen(true);
 
-      const enterDelay = 550;
+      const enterDelay = 780;
 
       const tEnter = window.setTimeout(() => {
         measurePortalGeometry();
@@ -620,15 +379,13 @@ export default function PortalHome() {
         setIsInsideRoom(true);
       }, enterDelay);
 
-      const tReady = window.setTimeout(() => setServicesReady(true), 1500);
-      doorTimersRef.current = [tEnter, tReady];
+      doorTimersRef.current = [tEnter];
     },
     [clearDoorTimers, measurePortalGeometry, shouldReduceMotion, portalBusy],
   );
 
   const exitServicesDoor = useCallback(() => {
     clearDoorTimers();
-    setServicesReady(false);
     if (shouldReduceMotion || !isInsideRoom) {
       setIsEnteringDoor(false);
       setIsInsideRoom(false);
@@ -685,12 +442,11 @@ export default function PortalHome() {
   useEffect(() => {
     const dialog = servicesDialogRef.current;
     if (isInsideRoom && dialog && !dialog.open) dialog.showModal();
-    if (servicesReady) dialog?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
-  }, [isInsideRoom, servicesReady]);
+    if (isInsideRoom) dialog?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+  }, [isInsideRoom]);
 
   // Support dialog controls
   const openSupportDialog = () => {
-    setMobileMenuOpen(false);
     lastFocusedBeforeDialogRef.current = document.activeElement as HTMLElement | null;
     const dialog = supportDialogRef.current;
     if (dialog && !dialog.open) {
@@ -709,69 +465,17 @@ export default function PortalHome() {
     }
   };
 
-  // Real feedback submission via opinionApi
-  const handleFeedbackSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFeedbackError(null);
-    setFeedbackStatus(null);
-
-    const validation = validateOpinionForm(
-      {
-        name: feedbackName.trim() || (isAr ? "زائر المنصة" : "Platform Visitor"),
-        email: feedbackEmail,
-        message: feedbackMessage,
-      },
-      isAr ? "ar" : "en",
-    );
-
-    if (!validation.isValid) {
-      const firstErr =
-        validation.errors.message ||
-        validation.errors.email ||
-        validation.errors.name ||
-        (isAr
-          ? "اكتب ملاحظة من خمسة أحرف على الأقل لتوضيح رأيك."
-          : "Please write at least 5 characters.");
-      setFeedbackError(firstErr);
-      return;
-    }
-
-    setFeedbackSubmitting(true);
-    try {
-      await opinionApi.create({
-        name: feedbackName.trim() || (isAr ? "زائر المنصة" : "Platform Visitor"),
-        email: feedbackEmail.trim() || undefined,
-        message: feedbackMessage.trim(),
-      });
-      const okMsg = isAr
-        ? "شكرًا لك! تم إرسال رأيك بنجاح إلى فريق الوساطة الرقمية."
-        : "Thank you! Your feedback has been submitted successfully.";
-      setFeedbackStatus(okMsg);
-      toast.success(okMsg);
-      setFeedbackName("");
-      setFeedbackEmail("");
-      setFeedbackMessage("");
-    } catch (err: unknown) {
-      const errMsg =
-        err instanceof Error
-          ? err.message
-          : isAr
-            ? "تعذر إرسال رأيك حاليًا، يرجى المحاولة لاحقًا."
-            : "Failed to submit feedback. Please try again later.";
-      setFeedbackError(errMsg);
-      toast.error(errMsg);
-    } finally {
-      setFeedbackSubmitting(false);
-    }
+  const handleFeedbackSubmit = async (feedback: HelpfulRatingFeedback) => {
+    await opinionApi.create({
+      name: feedback.name || (isAr ? "زائر المنصة" : "Platform Visitor"),
+      email: feedback.email || undefined,
+      message: [
+        `${isAr ? "تقييم التجربة" : "Experience rating"}: ${feedback.rating}/5`,
+        feedback.reasons.join("، "),
+        feedback.note,
+      ].filter(Boolean).join("\n"),
+    });
   };
-
-  const activeNodeIndex = Math.max(
-    0,
-    FEATURE_NODES.findIndex((node) => node.id === activeNodeId),
-  );
-  const activeNode = FEATURE_NODES[activeNodeIndex] || FEATURE_NODES[0];
-  const nodeResolvedHref =
-    activeNode.id === "requests" ? requestTrackingHref(user) : activeNode.href;
 
   const primaryEmail = settings.contactEmail || "info@digital-brokerage.com";
   const supportEmail = "support@digitalbrokerage.sa";
@@ -783,516 +487,106 @@ export default function PortalHome() {
         {isAr ? "انتقل إلى المحتوى" : "Skip to content"}
       </a>
 
-      <header ref={headerRef} className="db-masthead">
-        <a
-          className="db-brand"
-          href="#portal"
-          onClick={(e) => {
-            e.preventDefault();
-            scrollToSection("portal");
-          }}
-          aria-label={isAr ? "الوساطة الرقمية — الرئيسية" : "Digital Brokerage — Home"}
-        >
-          <svg
-            className="db-brand-mark"
-            width="38"
-            height="38"
-            viewBox="0 0 64 64"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path d="M12 56V22L22 15V56H12Z" fill="currentColor" />
-            <path d="M26 56V12L36 5V56H26Z" fill="currentColor" />
-            <path d="M40 56V19L50 26V56H40Z" fill="currentColor" />
-            <path
-              d="M36 5L54 18V56"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span>
-            {isAr ? "الوساطة الرقمية" : "Digital Brokerage"}
-            <small lang="en">DIGITAL BROKERAGE</small>
-          </span>
-        </a>
-
-        <nav aria-label={isAr ? "التنقل الرئيسي" : "Main navigation"}>
-          <a
-            href="#about"
-            onClick={(e) => {
-              e.preventDefault();
-              scrollToSection("about");
-            }}
-          >
-            {isAr ? "من نحن" : "About Us"}
-          </a>
-          <a
-            href="#feedback"
-            onClick={(e) => {
-              e.preventDefault();
-              scrollToSection("feedback");
-            }}
-          >
-            {isAr ? "شاركنا رأيك" : "Share Feedback"}
-          </a>
-          <button type="button" onClick={openSupportDialog}>
-            {isAr ? "خدمة العملاء" : "Customer Service"}
-          </button>
-          <a
-            href="#contact"
-            onClick={(e) => {
-              e.preventDefault();
-              scrollToSection("contact");
-            }}
-          >
-            {isAr ? "اتصل بنا" : "Contact Us"}
-          </a>
-        </nav>
-
-        <div className="db-masthead-actions">
-          <button
-            type="button"
-            className="db-lang-toggle"
-            onClick={toggleLanguage}
-            aria-label={isAr ? "Switch to English" : "التبديل إلى العربية"}
-          >
-            {isAr ? "EN" : "عربي"}
-          </button>
-
-          <Link className="db-outline db-login-link" href={accountEntryHref}>
-            <span>
-              {isAuthenticated
-                ? isAr
-                  ? "مساحتي"
-                  : "My Workspace"
-                : isAr
-                  ? "دخول المنصة"
-                  : "Sign In"}
-            </span>
-            <span aria-hidden="true">↖</span>
-          </Link>
-
-          <button
-            type="button"
-            className="db-menu-toggle db-outline"
-            aria-expanded={mobileMenuOpen}
-            aria-controls="mobile-menu"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-          >
-            {isAr ? "القائمة" : "Menu"}
-          </button>
-        </div>
-      </header>
-
-      <nav
-        id="mobile-menu"
-        className="db-mobile-menu"
-        aria-label={isAr ? "قائمة الهاتف" : "Mobile menu"}
-        hidden={!mobileMenuOpen}
-      >
-        <a
-          href="#about"
-          onClick={(e) => {
-            e.preventDefault();
-            scrollToSection("about");
-          }}
-        >
-          {isAr ? "من نحن" : "About Us"}
-        </a>
-        <a
-          href="#feedback"
-          onClick={(e) => {
-            e.preventDefault();
-            scrollToSection("feedback");
-          }}
-        >
-          {isAr ? "شاركنا رأيك" : "Share Feedback"}
-        </a>
-        <button type="button" onClick={openSupportDialog}>
-          {isAr ? "خدمة العملاء" : "Customer Service"}
-        </button>
-        <a
-          href="#contact"
-          onClick={(e) => {
-            e.preventDefault();
-            scrollToSection("contact");
-          }}
-        >
-          {isAr ? "اتصل بنا" : "Contact Us"}
-        </a>
-        <button type="button" onClick={replayIntro}>
-          {isAr ? "الجولة المعمارية" : "Architectural Tour"}
-        </button>
-      </nav>
+        <HomeHeader
+          language={isAr ? "ar" : "en"}
+          links={[
+            { label: isAr ? "الخدمات" : "Services", href: "/services" },
+            { label: isAr ? "الأقسام" : "Departments", href: "/department-hub" },
+            { label: isAr ? "العروض" : "Offers", href: "/offers" },
+            { label: isAr ? "الطلبات" : "Orders", href: "/orders" },
+            { label: isAr ? "مقدمو الخدمات" : "Providers", href: "/service-providers" },
+            { label: isAr ? "اتصل بنا" : "Contact", href: "#contact" },
+          ]}
+          accountHref={accountEntryHref}
+          accountLabel={isAuthenticated ? (isAr ? "مساحتي" : "My workspace") : (isAr ? "دخول المنصة" : "Sign in")}
+          onToggleLanguage={toggleLanguage}
+          onSupport={openSupportDialog}
+        />
 
       <main id="main" ref={mainRef} className="db-main" tabIndex={-1}>
-        {view === "intro" && <BuildingIntro onEnterHome={enterHome} />}
+        <NocheHero language={isAr ? "ar" : "en"} />
 
-        {view === "home" && (
           <div aria-label={isAr ? "الرئيسية" : "Home"}>
-            {/* Circular Stone Portal */}
-            <section ref={portalRef} className="db-portal-journey" id="portal">
-              <div className="db-portal-stage">
-                <div className="db-portal-photo">
-                  <img
-                    src="/artworks/banan/portal-stone-tuned.jpg"
-                    width={1280}
-                    height={1280}
-                    alt={
-                      isAr
-                        ? "البوابة الحجرية الدائرية المطلة على فيلا ومسبح"
-                        : "Circular stone portal overlooking a villa and pool"
-                    }
-                  />
-                </div>
-                <div className="db-portal-ring" aria-hidden="true" />
-                <div ref={portalCopyRef} className="db-portal-copy">
-                  <span className="db-eyebrow">
-                    {isAr
-                      ? "ليست مجرد وجهة. بداية جديدة."
-                      : "Not just a destination. A new beginning."}
-                  </span>
-                  <h1>
-                    {isAr ? (
-                      <>
-                        مكان يشبهك.
-                        <br />
-                        ورحلة <em>تجمعك.</em>
-                      </>
-                    ) : (
-                      <>
-                        A place like you.
-                        <br />
-                        A journey <em>connected.</em>
-                      </>
-                    )}
-                  </h1>
-                  <p>
-                    {isAr ? (
-                      <>
-                        عقارات تكتشفها. خدمات تربط التفاصيل.
-                        <br />
-                        ورحلة تبدأ من هنا.
-                      </>
-                    ) : (
-                      <>
-                        Properties to discover. Services that connect every detail.
-                        <br />A journey that starts here.
-                      </>
-                    )}
-                  </p>
-                  <button
-                    type="button"
-                    className="db-outline"
-                    onClick={() => scrollToSection("platform")}
-                  >
-                    <span>{isAr ? "اكتشف المنصة" : "Explore Platform"}</span>
-                    <span aria-hidden="true">↖</span>
-                  </button>
-                </div>
-
-                <div ref={portalInsideRef} className="db-portal-inside">
-                  <span className="db-eyebrow">
-                    {isAr ? "من البحث إلى المتابعة" : "From search to follow-up"}
-                  </span>
-                  <h2>
-                    {isAr ? (
-                      <>
-                        أنت الآن،
-                        <br />
-                        أقرب إلى مكانك.
-                      </>
-                    ) : (
-                      <>
-                        You are now
-                        <br />
-                        closer to your place.
-                      </>
-                    )}
-                  </h2>
-                  <button
-                    type="button"
-                    className="db-light-button"
-                    onClick={() => scrollToSection("platform")}
-                  >
-                    {isAr ? "اكتشف المنصة ↓" : "Explore Platform ↓"}
-                  </button>
-                </div>
-
-                <div ref={portalBottomRef} className="db-portal-bottom">
-                  <button type="button" className="db-text-button" onClick={replayIntro}>
-                    {isAr ? "إعادة الجولة المعمارية ↗" : "Replay Architectural Tour ↗"}
-                  </button>
-                  <span>{isAr ? "مرّر لتفتح البوابة ↓" : "Scroll to open the portal ↓"}</span>
-                  <span lang="en">THE THRESHOLD / 01</span>
-                </div>
-              </div>
-            </section>
-
-            {/* About Us (Full content from /about + Digital Experience) */}
             <section id="about" className="db-section db-about">
               <span className="db-eyebrow">{isAr ? "من نحن" : "ABOUT US"}</span>
               <div className="db-about-layout">
-                <h2>
-                  {isAr ? (
-                    <>
-                      تقنية تقرّبك.
-                      <br />
-                      وتفاصيل
-                      <br />
-                      <em>تطمئنك.</em>
-                    </>
-                  ) : (
-                    <>
-                      Technology that brings
-                      <br />
-                      clarity and
-                      <br />
-                      <em>confidence.</em>
-                    </>
-                  )}
-                </h2>
-
+                <MarkerText as="h2" className="db-marker-heading" key={`about-${language}`}>
+                  {isAr ? <>تقنية تمنحك <Mark>الوضوح والثقة.</Mark></> : <>Technology that brings <Mark>clarity and confidence.</Mark></>}
+                </MarkerText>
                 <div>
                   <h3>{isAr ? "الوساطة الرقمية السعودية" : "Saudi Digital Brokerage"}</h3>
-                  <p>
-                    {isAr
-                      ? 'نحن منصة "الوساطة الرقمية" منصة سعودية متخصصة في قطاع تكنولوجيا العقار انطلقنا لنقدم نموذجاً متطوراً يجمع بين الحلول التقنية المبتكرة والالتزام بالأنظمة، حيث نوفر بيئة رقمية متكاملة لخدمات الوساطة وإدارة العقارات، تهدف إلى تسهيل التعاملات العقارية، وتسريع إجراءاتها، ورفع كفاءتها، بما يضمن حقوق جميع الأطراف ويوفر تجربة مستخدم آمنة وموثوقة.'
-                      : 'We are "Digital Brokerage", a Saudi platform specializing in property technology. We launched to provide an advanced model merging innovative digital solutions with strict regulatory compliance, delivering a cohesive ecosystem for real estate brokerage and property operations.'}
-                  </p>
-                  <p>
-                    {isAr
-                      ? "ونعتمد في أعمالنا على بنية تحتية تقنية متقدمة تحمي البيانات وتضمن سرية المعلومات، مع التزامنا الكامل باللوائح والتشريعات التي تنظم القطاع العقاري في المملكة العربية السعودية، لنكون الشريك الرقمي الموثوق في تطوير التعاملات العقارية وتنظيمها."
-                      : "Our engineering foundation safeguards sensitive transactional data and adheres strictly to the regulatory statutes established across the Kingdom of Saudi Arabia, positioning our platform as a dependable digital partner in real estate governance."}
-                  </p>
-
-                  <details className="db-about-details">
-                    <summary>
-                      {isAr
-                        ? "تعرّف على المنصة وإمكاناتها والتجربة الرقمية"
-                        : "Explore platform capabilities and digital experience"}
-                    </summary>
-
-                    <div className="db-digital-highlight">
-                      <h3>
-                        {isAr
-                          ? "البنية التقنية للبيانات العقارية"
-                          : "Real Estate Intelligence Engine"}
-                      </h3>
-                      <p>
-                        {isAr
-                          ? "تجربة رقمية موحدة تجمع بين الخرائط الذكية ومسح الأحياء المدعوم بالذكاء الاصطناعي. تبدأ العملية بمسح الحي جغرافياً، ليقوم النظام بتحليل البيانات وتحويلها إلى مسار متكامل يشمل الخرائط التفاعلية والتقارير الفنية المؤتمتة لدعم اتخاذ القرار."
-                          : "A unified digital experience combining smart maps and AI-assisted district scanning. The system processes spatial parameters into interactive maps and automated technical reports to support decisive actions."}
-                      </p>
-                    </div>
-
-                    <h3>
-                      {isAr
-                        ? "كل جزء في المنصة يخدم قراراً أو إجراءً داخل الرحلة العقارية."
-                        : "Every platform component powers a concrete decision in the real estate journey."}
-                    </h3>
-                    <p>
-                      {isAr
-                        ? "صُممت المنصة لتكامل أقسامها وترابطها، بما يضمن ربط كافة الإجراءات والعمليات بسياقها التنظيمي داخل النظام، لتوفير تجربة شاملة تمكّن المستفيدين عبر المسارات التالية:"
-                        : "Built for systemic cohesion, our architecture connects every procedure directly to its verifiable regulatory record across four primary functional pillars:"}
-                    </p>
-
-                    {ABOUT_CAPABILITIES.map((item) => (
-                      <div key={item.titleEn}>
-                        <h3>{isAr ? item.titleAr : item.titleEn}</h3>
-                        <p>{isAr ? item.textAr : item.textEn}</p>
-                        <ul>
-                          {(isAr ? item.pointsAr : item.pointsEn).map((pt) => (
-                            <li key={pt}>{pt}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-
-                    <h3>
-                      {isAr
-                        ? "هدفنا أن تكون كل خطوة عقارية قابلة للفهم، المتابعة، والتوثيق."
-                        : "Our objective: make every real estate step transparent, trackable, and documented."}
-                    </h3>
-                    <p>
-                      {isAr
-                        ? "تجمع الوساطة الرقمية الأدوات التي يحتاجها المستفيد ومقدم الخدمة في منصة واحدة؛ لتتحول العملية العقارية من إجراءات متفرقة إلى تجربة تشغيل واضحة ومتكاملة."
-                        : "Digital Brokerage consolidates the verified toolsets required by both clients and licensed practitioners, transforming disparate procedures into an integrated operational workflow."}
-                    </p>
-                  </details>
+                  <p>{isAr
+                    ? "منصة سعودية لتكنولوجيا العقار تجمع الحلول الرقمية مع متطلبات العمل العقاري في المملكة، لتسهيل الوساطة وإدارة العمليات العقارية."
+                    : "A Saudi property technology platform bringing digital tools and local real estate requirements together to support brokerage and property operations."}</p>
+                  <p>{isAr
+                    ? "نبني بيئة تقنية موثوقة لحماية المعلومات وتنظيم المستندات، لتكون خطوات التعامل العقاري أوضح وأسهل في المتابعة."
+                    : "A reliable technical foundation helps protect information, organize documents, and make real estate processes easier to follow."}</p>
                 </div>
               </div>
-            </section>
 
-            {/* Platform Feature Circles */}
-            <section
-              ref={platformRef}
-              className={`db-section db-platform${platformEntered ? " is-entered" : ""}`}
-              data-paused={!platformInView || !pageVisible ? "true" : "false"}
-              id="platform"
-            >
-              <div className="db-section-heading db-platform-heading">
-                <div>
-                  <span className="db-eyebrow">
-                    {isAr ? "01 / كل التفاصيل، متصلة" : "01 / EVERY DETAIL, CONNECTED"}
-                  </span>
-                  <h2>
-                    {isAr ? (
-                      <>
-                        رحلتك العقارية تبدأ
-                        <br />
-                        من <em>مكان واحد.</em>
-                      </>
-                    ) : (
-                      <>
-                        Your real estate journey
-                        <br />
-                        starts in <em>one place.</em>
-                      </>
-                    )}
-                  </h2>
+              <div className="db-about-content">
+                <div className="db-digital-highlight">
+                  <h3>{isAr ? "أدوات لفهم الموقع العقاري" : "Real Estate Intelligence Engine"}</h3>
+                  <p>{isAr
+                    ? "استكشف المواقع ومرافق الأحياء على خريطة تفاعلية، واطّلع على بيانات المسح والتقارير الفنية المتاحة ضمن الخدمة لفهم محيط العقار قبل خطوتك التالية."
+                    : "Explore locations and district facilities on an interactive map. Use the scan results and available technical reports to understand a property’s surroundings before your next step."}</p>
                 </div>
-                <p>
-                  {isAr
-                    ? "من البحث إلى الإفراغ، كل ما يخص عقارك وخدماته صار في مكان واحد."
-                    : "From search to title transfer, everything about your property and its services is now in one place."}
-                </p>
-              </div>
-
-              <div
-                className="db-platform-stage"
-                data-active-index={activeNodeIndex}
-                style={{ "--active-progress": activeNodeIndex / (FEATURE_NODES.length - 1) } as React.CSSProperties}
-              >
-                {/* Animated SVG Connections (Desktop 4-column arc) */}
-                <svg
-                  className="db-platform-svg db-platform-svg-desktop"
-                  viewBox="0 0 1000 140"
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    className="db-svg-track"
-                    d="M 125 76 C 205 28, 295 28, 375 76 C 455 124, 545 124, 625 76 C 705 28, 795 28, 875 76"
-                  />
-                  <path
-                    className="db-svg-draw"
-                    pathLength={100}
-                    d="M 125 76 C 205 28, 295 28, 375 76 C 455 124, 545 124, 625 76 C 705 28, 795 28, 875 76"
-                  />
-                  <path
-                    className="db-svg-progress"
-                    pathLength={100}
-                    d="M 125 76 C 205 28, 295 28, 375 76 C 455 124, 545 124, 625 76 C 705 28, 795 28, 875 76"
-                  />
-                  <path
-                    className="db-svg-flow"
-                    d="M 125 76 C 205 28, 295 28, 375 76 C 455 124, 545 124, 625 76 C 705 28, 795 28, 875 76"
-                  />
-                  {[125, 375, 625, 875].map((cx, idx) => (
-                    <circle
-                      key={cx}
-                      cx={cx}
-                      cy={76}
-                      r={idx === activeNodeIndex ? 5.5 : 3.5}
-                      className={`db-svg-anchor${idx === activeNodeIndex ? " is-active" : ""}`}
-                    />
+                <div className="db-about-intro">
+                  <h3>{isAr ? "كل جزء في المنصة يدعم خطوة في رحلتك العقارية." : "Every platform component supports a decision in your real estate journey."}</h3>
+                  <p>{isAr
+                    ? "أربعة مسارات مترابطة تجمع التفاصيل والطلبات والخدمات التي يحتاجها العملاء والممارسون العقاريون المرخّصون."
+                    : "Four connected pillars bring together the information, requests, and services that clients and licensed real estate practitioners need."}</p>
+                </div>
+                <div className="db-capability-grid">
+                  {ABOUT_CAPABILITIES.map((item) => (
+                    <article key={item.titleEn}>
+                      <h3>{isAr ? item.titleAr : item.titleEn}</h3>
+                      <p>{isAr ? item.textAr : item.textEn}</p>
+                      <ul>{(isAr ? item.pointsAr : item.pointsEn).map((point) => <li key={point}>{point}</li>)}</ul>
+                    </article>
                   ))}
-                </svg>
-
-                {/* Animated SVG Connections (Mobile 2x2 grid) */}
-                <svg
-                  className="db-platform-svg db-platform-svg-mobile"
-                  viewBox="0 0 400 320"
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    className="db-svg-track"
-                    d="M 100 66 Q 200 36 300 66 Q 334 146 100 226 Q 200 258 300 226"
-                  />
-                  <path
-                    className="db-svg-draw"
-                    pathLength={100}
-                    d="M 100 66 Q 200 36 300 66 Q 334 146 100 226 Q 200 258 300 226"
-                  />
-                  <path
-                    className="db-svg-flow"
-                    d="M 100 66 Q 200 36 300 66 Q 334 146 100 226 Q 200 258 300 226"
-                  />
-                </svg>
-
-                <div className="db-feature-nodes" role="group" aria-label={isAr ? "مسارات المنصة" : "Platform pillars"}>
-                  {FEATURE_NODES.map((node, index) => {
-                    const pressed = activeNodeId === node.id;
-                    return (
-                      <button
-                        key={node.id}
-                        ref={(el) => {
-                          nodeButtonRefs.current[index] = el;
-                        }}
-                        type="button"
-                        aria-pressed={pressed}
-                        style={{ "--node-index": index } as React.CSSProperties}
-                        onClick={() => setActiveNodeId(node.id)}
-                        onKeyDown={(e) => handleNodeKeyDown(index, e)}
-                      >
-                        <span className="db-node-circle">
-                          <span className="db-node-num">{node.num}</span>
-                          <span className="db-node-arrow" aria-hidden="true">↖</span>
-                        </span>
-                        <strong>{isAr ? node.labelAr : node.labelEn}</strong>
-                        <small>{isAr ? node.shortAr : node.shortEn}</small>
-                      </button>
-                    );
-                  })}
                 </div>
-              </div>
-
-              <div className="db-node-detail" aria-live="polite">
-                <div key={activeNode.id} className="db-node-detail-copy">
-                  <span className="db-node-detail-badge">
-                    {activeNode.num} / {isAr ? activeNode.labelAr : activeNode.labelEn}
-                  </span>
-                  <h3 id="node-title">{isAr ? activeNode.titleAr : activeNode.titleEn}</h3>
-                  <p id="node-description">
-                    {isAr ? activeNode.descriptionAr : activeNode.descriptionEn}
-                  </p>
+                <div className="db-about-objective">
+                  <MarkerText as="h3" key={`objective-${language}`}>
+                    {isAr ? <>هدفنا أن تكون كل خطوة عقارية <Mark type="underline">واضحة وقابلة للمتابعة والتوثيق.</Mark></> : <>Our objective: make every real estate step <Mark type="underline">transparent, trackable, and documented.</Mark></>}
+                  </MarkerText>
+                  <p>{isAr
+                    ? "يجمع حسابك العروض والطلبات والخدمات ومستنداتها، لتتابع عملك وتتواصل بشأنه ضمن مسار مترابط."
+                    : "Bring listings, requests, services, and their documents into a connected workflow, so you can follow progress and keep the conversation in context."}</p>
                 </div>
-                <Link
-                  key={`${activeNode.id}-action`}
-                  id="node-action"
-                  className="db-outline db-node-action-link"
-                  href={resolvePlatformHref(nodeResolvedHref, activeNode.requiresAuth)}
-                  onClick={(e) =>
-                    handleAuthAwareNav(nodeResolvedHref, activeNode.requiresAuth, e)
-                  }
-                >
-                  <span>{isAr ? activeNode.actionAr : activeNode.actionEn}</span>
-                  <span aria-hidden="true">↖</span>
-                </Link>
               </div>
             </section>
+
+            <HowItWorks
+              isAr={isAr}
+              steps={FEATURE_NODES.map((node) => {
+                return {
+                  id: node.id,
+                  num: node.num,
+                  title: isAr ? node.titleAr : node.titleEn,
+                  short: isAr ? node.shortAr : node.shortEn,
+                  description: isAr ? node.descriptionAr : node.descriptionEn,
+                };
+              })}
+            />
 
             {/* Platform Services Wooden Door */}
             <section className="db-services-section db-section" id="service-door">
               <div className="db-section-heading">
                 <div>
                   <span className="db-eyebrow">
-                    {isAr ? "02 / افتح باب الاحتمالات" : "02 / OPEN THE DOOR OF POSSIBILITIES"}
+                    {isAr ? "02 / خدمات عقارك" : "02 / PROPERTY SERVICES"}
                   </span>
                   <h2>
                     <Link href={resolvePlatformHref("/services")} onClick={(e) => handleAuthAwareNav("/services", true, e)}>
-                      {isAr ? "تعرّف على خدمات الوساطة الرقمية ↖" : "Explore Digital Brokerage Services ↖"}
+                      {isAr ? "خدمات عقارك، خلف باب واحد." : "One door to your property services."}
                     </Link>
                   </h2>
                 </div>
                 <p>
                   {isAr
-                    ? "استكشف خدماتنا العقارية، وتعرّف على ما توفره لك المنصة لتسهيل رحلتك العقارية."
-                    : "Explore our real estate services and discover what the platform offers to streamline your property journey."}
+                    ? "اختر الخدمة التي تناسب عقارك، وتعرّف على تفاصيلها ومتطلباتها، ثم ابدأ طلبك وتابع خطواته من حسابك."
+                    : "Find the right service for your property, review what it involves, then start your request and follow its progress from your account."}
                 </p>
               </div>
 
@@ -1314,6 +608,10 @@ export default function PortalHome() {
                       : { duration: 0.64, ease: [0.22, 1, 0.36, 1] }
                   }
                 >
+                  <span className="db-door-architrave" aria-hidden="true" />
+                  <span className="db-door-hinge db-door-hinge-top" aria-hidden="true" />
+                  <span className="db-door-hinge db-door-hinge-middle" aria-hidden="true" />
+                  <span className="db-door-hinge db-door-hinge-bottom" aria-hidden="true" />
                   <motion.div
                     className="db-door-light-spill"
                     aria-hidden="true"
@@ -1361,7 +659,7 @@ export default function PortalHome() {
                     disabled={portalBusy}
                     className={`db-wood-door${doorOpen ? " open" : ""}`}
                     aria-expanded={doorOpen || isInsideRoom}
-                    aria-controls="door-categories"
+                    aria-controls="services-hall"
                     aria-label={
                       doorOpen || isInsideRoom
                         ? isAr
@@ -1372,32 +670,36 @@ export default function PortalHome() {
                           : "Open services door and step inside"
                     }
                     animate={
-                      { rotateY: doorOpen ? (isAr ? -110 : 110) : (isAr ? -12 : 12) }
+                      { rotateY: doorOpen ? (isAr ? -108 : 108) : 0 }
                     }
                     whileHover={
                       shouldReduceMotion || doorOpen
                         ? undefined
-                        : { rotateY: isAr ? -18 : 18 }
+                        : { rotateY: isAr ? -4 : 4 }
                     }
                     whileTap={shouldReduceMotion ? undefined : { scale: 0.992 }}
                     transition={
                       shouldReduceMotion
                         ? { duration: 0 }
-                        : { duration: 0.5, ease: [0.22, 1, 0.36, 1] }
+                        : { duration: 0.62, delay: doorOpen ? 0.12 : 0, ease: [0.22, 1, 0.36, 1] }
                     }
                     onClick={(event) => toggleServicesDoor(event.currentTarget)}
                   >
-                    <span className="db-door-face db-door-front">
-                      <motion.span
-                        className="db-door-handle"
-                        aria-hidden="true"
-                        animate={
-                          shouldReduceMotion
-                            ? undefined
-                            : { rotate: doorOpen ? -14 : 0 }
-                        }
-                        transition={{ type: "spring", stiffness: 320, damping: 22 }}
-                      />
+                    <span className="db-door-face db-door-front" aria-hidden="true">
+                      <span className="db-door-inset db-door-inset-upper" />
+                      <span className="db-door-inset db-door-inset-lower" />
+                      <span className="db-door-crossrail" />
+                      <span className="db-door-peephole" />
+                      <span className="db-door-handle">
+                        <span className="db-door-rosette" />
+                        <motion.span
+                          className="db-door-lever"
+                          animate={{ rotate: shouldReduceMotion ? 0 : doorOpen ? (isAr ? -24 : 24) : 0 }}
+                          transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: "easeOut" }}
+                        />
+                        <span className="db-door-keyhole" />
+                      </span>
+                      <span className="db-door-kickplate" />
                     </span>
                     <span className="db-door-face db-door-back" aria-hidden="true" />
                     <span className="db-door-edge" aria-hidden="true" />
@@ -1413,33 +715,43 @@ export default function PortalHome() {
                     <h3>
                       {isAr ? (
                         <>
-                          كل رحلة تبدأ
+                          الخدمة المناسبة.
                           <br />
-                          بخطوة مناسبة.
+                          والخطوة التالية أوضح.
                         </>
                       ) : (
                         <>
-                          Every journey starts
+                          The right service.
                           <br />
-                          with the right step.
+                          A clear next step.
                         </>
                       )}
                     </h3>
                     <p>
                       {isAr
-                        ? "افتح الباب للتعرّف على فئات الخدمات، ثم اختر ما يناسب احتياجك."
-                        : "Open the door to browse service categories and choose what fits your need."}
+                        ? "استكشف فئات الخدمات المتاحة، واختر ما يناسب احتياجك. ستجد تفاصيل الخدمة وخطوة بدء الطلب داخل كل فئة."
+                        : "Explore the available categories and choose what you need. Each one explains the service and shows you how to start your request."}
                     </p>
+                    <ul className="db-door-service-preview" aria-label={isAr ? "فئات الخدمات المتاحة" : "Available service categories"}>
+                      {realServices.map((service) => (
+                        <li key={service.id}>
+                          <span>{service.title}</span>
+                          {service.status === "soon" && <small>{isAr ? "قريبًا" : "Coming soon"}</small>}
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="db-door-entry-actions">
                     <button
                       type="button"
                       className="db-text-button"
                       id="open-door"
                       aria-expanded={doorOpen || isInsideRoom}
-                      aria-controls="door-categories"
+                      aria-controls="services-hall"
                       onClick={(event) => enterServicesDoor(event.currentTarget)}
                     >
-                      {isAr ? "اكتشف خدمات المنصة ←" : "Explore Platform Services →"}
+                      {isAr ? "افتح باب الخدمات" : "Open the services door"}
                     </button>
+                    </div>
                   </div>
 
                   <div id="door-categories" className="db-door-panel" hidden={!doorOpen}>
@@ -1515,9 +827,10 @@ export default function PortalHome() {
               {isInsideRoom && (
                 <motion.dialog
                   ref={servicesDialogRef}
+                  id="services-hall"
                   onCancel={(event) => { event.preventDefault(); exitServicesDoor(); }}
                   key="inside-portal-overlay"
-                  className={`db-inside-portal-overlay is-active${servicesReady ? " is-ready" : ""}`}
+                  className="db-inside-portal-overlay is-active"
                   tabIndex={-1}
                   role="dialog"
                   aria-modal="true"
@@ -1583,13 +896,7 @@ export default function PortalHome() {
                     transition={{ duration: 0.55 }}
                   />
 
-                  {!servicesReady && (
-                    <div className="db-services-arrival" role="status">
-                      <p>{isAr ? "لكل احتياج باب مفتوح." : "For every need, an open door."}</p>
-                    </div>
-                  )}
                   <motion.header
-                    inert={!servicesReady}
                     className="db-inside-topbar"
                     initial={shouldReduceMotion ? undefined : { opacity: 0, y: -14 }}
                     animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
@@ -1614,7 +921,6 @@ export default function PortalHome() {
                   </motion.header>
 
                   <motion.div
-                    inert={!servicesReady}
                     className="db-inside-content"
                     initial={shouldReduceMotion ? undefined : { opacity: 0, y: 18 }}
                     animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
@@ -1632,18 +938,18 @@ export default function PortalHome() {
                       <h2>
                         {isAr ? (
                           <>
-                            حلول خدمية شاملة تدعم عقارك في كل المراحل.
+                            اختر الخدمة المناسبة لعقارك.
                           </>
                         ) : (
                           <>
-                            Comprehensive service solutions supporting your property at every stage.
+                            Find the right service for your property.
                           </>
                         )}
                       </h2>
                       <p>
                         {isAr
-                          ? "اختر فئة الخدمة المناسبة لتتعرّف على متطلباتها وتبدأ طلبك مباشرة بموثوقية والتزام."
-                          : "Select a service category to review requirements and start your verified request."}
+                          ? "استكشف فئات الخدمات، واختر ما يناسب احتياجك لتتعرّف على تفاصيله."
+                          : "Explore the service categories and choose one to learn how it supports your property needs."}
                       </p>
                     </div>
 
@@ -1707,38 +1013,7 @@ export default function PortalHome() {
                                 <span className="db-soon-pill">
                                   {isAr ? "هذه الخدمة ستتوفر قريبًا" : "Coming soon"}
                                 </span>
-                              ) : (
-                                <Link
-                                  className="db-inside-action-btn"
-                                  href={resolvePlatformHref(
-                                    activeService.status === "soon"
-                                      ? activeService.previewHref
-                                      : activeService.href,
-                                  )}
-                                  onClick={(e) =>
-                                    handleAuthAwareNav(
-                                      activeService.status === "soon"
-                                        ? activeService.previewHref
-                                        : activeService.href,
-                                      true,
-                                      e,
-                                    )
-                                  }
-                                >
-                                  <span>
-                                    {activeService.status === "soon"
-                                      ? t("services.adminPreview")
-                                      : activeService.id === "legal"
-                                        ? isAr
-                                          ? "اختر التخصص القانوني"
-                                          : "Choose legal specialty"
-                                        : isAr
-                                          ? "ابدأ طلب الخدمة"
-                                          : "Start service request"}
-                                  </span>
-                                  <span aria-hidden="true">↖</span>
-                                </Link>
-                              )}
+                              ) : null}
 
                               <button
                                 type="button"
@@ -1787,54 +1062,7 @@ export default function PortalHome() {
                 </p>
               </div>
 
-              <div className="db-offer-grid">
-                {PLATFORM_OFFERS.map((item) => (
-                  <article key={item.num} className="db-offer-card">
-                    <span className="db-offer-num">{item.num}</span>
-                    <h3>{isAr ? item.titleAr : item.titleEn}</h3>
-                    <p>{isAr ? item.descriptionAr : item.descriptionEn}</p>
-                  </article>
-                ))}
-              </div>
-            </section>
-
-            {/* Landscape CTA */}
-            <section className="db-landscape">
-              <img
-                src="/artworks/banan/banan-smart-district.jpg"
-                width={1376}
-                height={768}
-                alt={
-                  isAr
-                    ? "تصوّر معماري لحي حضري حديث في المملكة بألوان المنصة"
-                    : "Architectural visualization of a modern Saudi urban district"
-                }
-                loading="lazy"
-              />
-              <div>
-                <span className="db-eyebrow">
-                  {isAr ? "خطوتك القادمة، تبدأ هنا" : "Your next step starts here"}
-                </span>
-                <h2>
-                  {isAr ? (
-                    <>
-                      افتح باب
-                      <br />
-                      الاحتمالات.
-                    </>
-                  ) : (
-                    <>
-                      Open the door
-                      <br />
-                      of possibilities.
-                    </>
-                  )}
-                </h2>
-                <Link className="db-light-button" href={accountEntryHref}>
-                  <span>{isAr ? "ابدأ رحلتك" : "Start Your Journey"}</span>
-                  <span aria-hidden="true">↖</span>
-                </Link>
-              </div>
+              <PlatformOfferShowcase items={PLATFORM_OFFERS} />
             </section>
 
             {/* Real Feedback Form (opinionApi) */}
@@ -1863,99 +1091,20 @@ export default function PortalHome() {
                     ? "شاركنا ملاحظتك عن التجربة؛ تصل رسالتك مباشرة إلى فريق الوساطة الرقمية."
                     : "Share your thoughts about the experience directly with the Digital Brokerage team."}
                 </p>
-                <p className="db-fine">
-                  {isAr
-                    ? "تُرسل الملاحظة عبر نظام الآراء الرسمي للمنصة."
-                    : "Submitted directly through the official platform feedback API."}
-                </p>
               </div>
 
-              <form id="feedback-form" onSubmit={handleFeedbackSubmit} noValidate>
-                <label htmlFor="feedback-name">
-                  {isAr ? "الاسم " : "Name "}
-                  <span className="db-muted">
-                    {isAr ? "(اختياري)" : "(optional)"}
-                  </span>
-                </label>
-                <input
-                  id="feedback-name"
-                  autoComplete="name"
-                  maxLength={80}
-                  value={feedbackName}
-                  onChange={(e) => setFeedbackName(e.target.value)}
-                  disabled={feedbackSubmitting}
-                />
-
-                <label htmlFor="feedback-email">
-                  {isAr ? "البريد الإلكتروني " : "Email "}
-                  <span className="db-muted">
-                    {isAr ? "(اختياري)" : "(optional)"}
-                  </span>
-                </label>
-                <input
-                  id="feedback-email"
-                  type="email"
-                  dir="ltr"
-                  autoComplete="email"
-                  maxLength={120}
-                  value={feedbackEmail}
-                  onChange={(e) => setFeedbackEmail(e.target.value)}
-                  disabled={feedbackSubmitting}
-                />
-
-                <label htmlFor="feedback-message">
-                  {isAr ? "رأيك في التجربة *" : "Your feedback *"}
-                </label>
-                <textarea
-                  id="feedback-message"
-                  required
-                  rows={4}
-                  maxLength={2000}
-                  value={feedbackMessage}
-                  onChange={(e) => {
-                    setFeedbackMessage(e.target.value);
-                    if (feedbackError) setFeedbackError(null);
-                  }}
-                  aria-invalid={Boolean(feedbackError)}
-                  aria-describedby={feedbackError ? "feedback-error" : undefined}
-                  disabled={feedbackSubmitting}
-                />
-
-                {feedbackError && (
-                  <p id="feedback-error" className="db-error" role="alert">
-                    {feedbackError}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  className="db-primary"
-                  disabled={feedbackSubmitting}
-                >
-                  <span>
-                    {feedbackSubmitting
-                      ? isAr
-                        ? "جارٍ الإرسال…"
-                        : "Sending…"
-                      : isAr
-                        ? "إرسال الرأي"
-                        : "Submit Feedback"}
-                  </span>
-                  <span aria-hidden="true">↖</span>
-                </button>
-
-                {feedbackStatus && (
-                  <p id="feedback-status" className="db-status-ok" role="status">
-                    {feedbackStatus}
-                  </p>
-                )}
-              </form>
+              <HelpfulRating
+                key={language}
+                language={isAr ? "ar" : "en"}
+                question={isAr ? "كيف كانت تجربتك مع المنصة؟" : "How was your platform experience?"}
+                onSubmit={handleFeedbackSubmit}
+                className="db-helpful-rating"
+              />
             </section>
 
             {/* Homepage Footer */}
             <Footer />
           </div>
-        )}
       </main>
 
       {/* Customer Service Dialog */}

@@ -34,6 +34,8 @@ import {
   DEPARTMENT_HUB_LINKS,
   canAccessDepartment,
 } from "@/lib/redesign-department-navigation";
+import { providerApi, type ProviderProfile } from "@/lib/providers";
+import { resolveHubProviderTargets } from "@/lib/redesign-chat02-provider-helpers";
 import styles from "./department-hub-redesign.module.css";
 
 interface ManagerSummary {
@@ -110,6 +112,7 @@ function DepartmentHubContent() {
 
   const [summary, setSummary] = useState<ManagerSummary | null>(null);
   const [summaryError, setSummaryError] = useState(false);
+  const [providerProfile, setProviderProfile] = useState<ProviderProfile | null>(null);
   const loading = Boolean(user) && !summary && !summaryError;
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [selectedSection, setSelectedSection] = useState("dashboard");
@@ -121,12 +124,42 @@ function DepartmentHubContent() {
     return v === "soon" || v === "disabled" ? v : "enabled";
   }, [settings.moduleFlags]);
 
+  // ── Fetch provider profile independently when user exists ─────────────────
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    providerApi
+      .mine()
+      .then((res) => {
+        if (active) setProviderProfile(res.data || null);
+      })
+      .catch(() => {
+        if (active) setProviderProfile(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
   // ── Allowed departments ───────────────────────────────────────────────────
   const allowedDepts = useMemo(() => {
     if (!user) return [];
     const standardDepts = DEPTS.filter(
       (d) => canAccessDepartment(user, d.key) && moduleStatus(d.key) !== "disabled",
     );
+    const providerTargets = resolveHubProviderTargets(user, providerProfile);
+    for (const target of providerTargets) {
+      const targetModule = target.key.startsWith("marketing") ? "marketing" : "legal";
+      if (moduleStatus(targetModule) !== "disabled") {
+        standardDepts.push({
+          key: target.key,
+          labelAr: target.labelAr,
+          labelEn: target.labelEn,
+          href: target.href,
+          Icon: targetModule === "marketing" ? Megaphone : Scale,
+        });
+      }
+    }
     if (moduleStatus("services") !== "disabled") {
       standardDepts.push({
         key: "services",
@@ -137,7 +170,7 @@ function DepartmentHubContent() {
       });
     }
     return standardDepts;
-  }, [user, moduleStatus]);
+  }, [user, providerProfile, moduleStatus]);
 
   // ── Fetch dashboard summary ───────────────────────────────────────────────
   useEffect(() => {

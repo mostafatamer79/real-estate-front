@@ -25,6 +25,18 @@
   --hub-shadow-hover: 0 12px 28px -4px rgba(0, 0, 0, 0.6);
 }
 
+/* Keep department labels and summary values readable on dark surfaces. */
+:global(.dark) .hubRoot :global(.text-slate-950),
+:global(.dark) .hubRoot :global(.text-slate-900),
+:global(.dark) .hubRoot :global(.text-slate-800) {
+  color: #edf4fb;
+}
+
+:global(.dark) .hubRoot :global(.text-muted-foreground),
+:global(.dark) .hubRoot :global(.text-slate-700) {
+  color: #b4cce0;
+}
+
 /* Accessible focus rings */
 .interactiveControl:focus-visible,
 .retryButton:focus-visible,

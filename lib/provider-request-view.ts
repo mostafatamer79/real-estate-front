@@ -7,7 +7,10 @@ const amount = (value: unknown): value is number => typeof value === 'number' &&
 const identifier = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 const offer = (value: unknown): value is ProviderOffer => record(value) && identifier(value.providerId) && amount(value.amount) &&
   (value.deliveryMode === 'online' || value.deliveryMode === 'in_person') && typeof value.createdAt === 'string' &&
-  (value.note === undefined || typeof value.note === 'string');
+  (value.note === undefined || typeof value.note === 'string') &&
+  (value.commission === undefined || amount(value.commission)) &&
+  (value.commissionPercent === undefined || value.commissionPercent === null || amount(value.commissionPercent)) &&
+  (value.netEarnings === undefined || amount(value.netEarnings));
 const selection = (value: unknown): value is Selection => record(value) && identifier(value.providerId) && amount(value.amount) && amount(value.platformFee);
 
 /** Validate before formatting values; never reveal a locked contact payload. */

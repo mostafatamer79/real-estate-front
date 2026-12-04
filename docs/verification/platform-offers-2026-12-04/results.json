@@ -1,0 +1,146 @@
+[
+  {
+    "width": 1440,
+    "language": "ar",
+    "theme": "light",
+    "passed": true,
+    "checks": [
+      "four rows",
+      "keyboard selection",
+      "one expanded panel",
+      "matching screenshot language/theme",
+      "live SettingsContext theme switching",
+      "images loaded",
+      "accessible panel links",
+      "no overflow",
+      "responsive column order",
+      "no page exceptions"
+    ]
+  },
+  {
+    "width": 1440,
+    "language": "ar",
+    "theme": "dark",
+    "passed": true,
+    "checks": [
+      "four rows",
+      "keyboard selection",
+      "one expanded panel",
+      "matching screenshot language/theme",
+      "live SettingsContext theme switching",
+      "images loaded",
+      "accessible panel links",
+      "no overflow",
+      "responsive column order",
+      "no page exceptions"
+    ]
+  },
+  {
+    "width": 1440,
+    "language": "en",
+    "theme": "light",
+    "passed": true,
+    "checks": [
+      "four rows",
+      "keyboard selection",
+      "one expanded panel",
+      "matching screenshot language/theme",
+      "live SettingsContext theme switching",
+      "images loaded",
+      "accessible panel links",
+      "no overflow",
+      "responsive column order",
+      "no page exceptions"
+    ]
+  },
+  {
+    "width": 1440,
+    "language": "en",
+    "theme": "dark",
+    "passed": true,
+    "checks": [
+      "four rows",
+      "keyboard selection",
+      "one expanded panel",
+      "matching screenshot language/theme",
+      "live SettingsContext theme switching",
+      "images loaded",
+      "accessible panel links",
+      "no overflow",
+      "responsive column order",
+      "no page exceptions"
+    ]
+  },
+  {
+    "width": 390,
+    "language": "ar",
+    "theme": "light",
+    "passed": true,
+    "checks": [
+      "four rows",
+      "keyboard selection",
+      "one expanded panel",
+      "matching screenshot language/theme",
+      "live SettingsContext theme switching",
+      "images loaded",
+      "accessible panel links",
+      "no overflow",
+      "responsive column order",
+      "no page exceptions"
+    ]
+  },
+  {
+    "width": 390,
+    "language": "ar",
+    "theme": "dark",
+    "passed": true,
+    "checks": [
+      "four rows",
+      "keyboard selection",
+      "one expanded panel",
+      "matching screenshot language/theme",
+      "live SettingsContext theme switching",
+      "images loaded",
+      "accessible panel links",
+      "no overflow",
+      "responsive column order",
+      "no page exceptions"
+    ]
+  },
+  {
+    "width": 390,
+    "language": "en",
+    "theme": "light",
+    "passed": true,
+    "checks": [
+      "four rows",
+      "keyboard selection",
+      "one expanded panel",
+      "matching screenshot language/theme",
+      "live SettingsContext theme switching",
+      "images loaded",
+      "accessible panel links",
+      "no overflow",
+      "responsive column order",
+      "no page exceptions"
+    ]
+  },
+  {
+    "width": 390,
+    "language": "en",
+    "theme": "dark",
+    "passed": true,
+    "checks": [
+      "four rows",
+      "keyboard selection",
+      "one expanded panel",
+      "matching screenshot language/theme",
+      "live SettingsContext theme switching",
+      "images loaded",
+      "accessible panel links",
+      "no overflow",
+      "responsive column order",
+      "no page exceptions"
+    ]
+  }
+]

@@ -12,6 +12,7 @@ import {
   Shield,
   X,
 } from "lucide-react";
+import AnimatedWaveFooter from "@/components/ui/animated-wave-footer";
 import VerificationQr from "@/components/VerificationQr";
 import { useLanguage } from "@/context/LanguageContext";
 import { useSettings } from "@/context/SettingsContext";
@@ -30,7 +31,7 @@ export default function Footer() {
   const isAr = language === "ar";
 
   const platformLinks = [
-    { label: t("footer.about"), href: "/about", icon: Info },
+    { label: t("footer.about_us"), href: "/about", icon: Info },
     { label: t("footer.terms"), href: "/info?tab=terms", icon: Shield },
     { label: t("footer.usage"), href: "/info?tab=usage", icon: BookOpen },
   ];
@@ -42,7 +43,7 @@ export default function Footer() {
   ];
 
   return (
-    <footer
+    <AnimatedWaveFooter
       id="contact"
       className={styles.footer}
       dir={isAr ? "rtl" : "ltr"}
@@ -57,9 +58,18 @@ export default function Footer() {
               aria-label={t("footer.logo_alt")}
             >
               <Image
-                src={settings?.logoWhiteUrl || "/icons/white.png"}
+                src={settings?.logoBlackUrl || "/icons/black.png"}
                 alt={t("footer.logo_alt")}
-                className={styles.logo}
+                className={`${styles.logo} ${styles.lightLogo}`}
+                width={120}
+                height={120}
+                unoptimized
+              />
+              <Image
+                src={settings?.logoWhiteUrl || "/icons/white.png"}
+                alt=""
+                aria-hidden="true"
+                className={`${styles.logo} ${styles.darkLogo}`}
                 width={120}
                 height={120}
                 unoptimized
@@ -149,6 +159,6 @@ export default function Footer() {
           <p className={styles.madeWith}>{t("footer.made_with")}</p>
         </div>
       </div>
-    </footer>
+    </AnimatedWaveFooter>
   );
 }

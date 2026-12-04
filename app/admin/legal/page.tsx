@@ -627,14 +627,23 @@ export default function LegalAdminPage() {
               </div>
             </div>
           </div>
-          <button
-            onClick={fetchRequests}
-            disabled={isLoading}
-            className="flex items-center gap-2 bg-card dark:bg-slate-900 text-foreground dark:text-white px-5 py-2.5 rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-muted hover:dark:bg-slate-800 transition-all disabled:opacity-50"
-          >
-            {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Filter className="w-4 h-4" />}
-            {t('common.refresh')}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/services/legal/providers"
+              className="flex items-center gap-2 bg-muted text-foreground px-4 py-2.5 rounded-2xl text-xs font-black border border-border hover:bg-card transition-all"
+            >
+              <Briefcase className="w-4 h-4" />
+              {language === "ar" ? "مزودو القانونية" : "Legal Providers"}
+            </Link>
+            <button
+              onClick={fetchRequests}
+              disabled={isLoading}
+              className="flex items-center gap-2 bg-card dark:bg-slate-900 text-foreground dark:text-white px-5 py-2.5 rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-muted hover:dark:bg-slate-800 transition-all disabled:opacity-50"
+            >
+              {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Filter className="w-4 h-4" />}
+              {t('common.refresh')}
+            </button>
+          </div>
         </div>
       )}
 

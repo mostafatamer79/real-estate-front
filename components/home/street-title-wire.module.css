@@ -1,0 +1,178 @@
+/* StreetTitleWire — scoped CSS Module (endpoints driven by parent --wire-* CSS vars) */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+  font-family: inherit;
+}
+
+.wireRoot {
+  position: absolute;
+  left: var(--wire-x, 15%);
+  top: var(--wire-y, 43%);
+  width: var(--wire-width, 70%);
+  transform: rotate(var(--wire-angle, 0rad));
+  transform-origin: 0 0;
+  pointer-events: none;
+  opacity: var(--wire-visible, 0);
+  visibility: var(--wire-visibility, hidden);
+  transition: opacity 550ms ease;
+  will-change: transform;
+}
+
+/* Override default and .db-shell h1 rules with higher specificity */
+.overlay .wireRoot h1.titleHeading {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  font: inherit;
+  font-size: clamp(22px, 4.8vw, 76px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  direction: inherit;
+  pointer-events: none;
+}
+
+.overlay .wireRoot h1.titleHeading .pluckOuter {
+  display: block;
+  width: 100%;
+  pointer-events: none;
+}
+
+/* PluckedText stage: full-width, aligned so wire baseline sits at wireRoot y=0 */
+.overlay .wireRoot h1.titleHeading .pluckOuter > div {
+  pointer-events: auto;
+  touch-action: pan-y;
+  width: 100%;
+  padding-inline: 0.35em;
+  padding-block: 0.7em;
+  font-family: inherit;
+  font-size: clamp(22px, 4.8vw, 76px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--wire-color, #101010);
+  text-shadow: 0 1px 8px var(--wire-shadow, rgba(255, 255, 255, 0.65));
+  transform: translateY(calc(-1 * var(--pluck-baseline, 1.56em)));
+}
+
+/* Center the visual letter row across the full wire span */
+.overlay .wireRoot h1.titleHeading .pluckOuter > div > span:nth-child(2) {
+  display: block;
+  width: 100%;
+  text-align: center;
+  direction: inherit;
+}
+
+/* Warm ivory wire spanning the full wireRoot endpoints */
+.overlay .wireRoot h1.titleHeading .pluckOuter > div > svg {
+  left: 0;
+  width: 100%;
+  color: var(--wire-color, #101010);
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55));
+}
+
+.overlay .wireRoot h1.titleHeading .pluckOuter > div > svg ~ span {
+  background-color: var(--wire-color, #101010);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+.overlay .wireRoot h1.titleHeading .pluckOuter > div > svg + span {
+  left: 0;
+}
+
+.overlay .wireRoot h1.titleHeading .pluckOuter > div > svg + span + span {
+  right: 0;
+}
+
+/* Bottom-center scroll prompt container (only the button receives pointer events) */
+.scrollWrap {
+  position: absolute;
+  inset-inline: 0;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.overlay button.scrollButton {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--wire-color, #101010);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  text-shadow: 0 1px 8px var(--wire-shadow, rgba(255, 255, 255, 0.65));
+  transition:
+    color 180ms ease,
+    opacity 180ms ease;
+}
+
+.overlay button.scrollButton[dir="rtl"] {
+  letter-spacing: 0;
+}
+
+.overlay button.scrollButton:hover {
+  color: var(--wire-color, #101010);
+}
+
+.overlay button.scrollButton:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.scrollLabel {
+  display: inline-block;
+}
+
+.scrollIcon {
+  width: 24px;
+  height: 28px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.6));
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.overlay button.scrollButton:hover .scrollIcon {
+  transform: translateY(3px);
+}
+
+/* Short landscape: keep title scale clear of the top nav without overriding root positioning */
+@media (max-height: 500px) {
+  .overlay .wireRoot h1.titleHeading,
+  .overlay .wireRoot h1.titleHeading .pluckOuter > div {
+    font-size: clamp(18px, 6.2svh, 36px);
+  }
+}
+
+/* Disable only decorative CSS hover animation under reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .wireRoot,
+  .overlay button.scrollButton,
+  .scrollIcon {
+    transition: none;
+  }
+
+  .overlay button.scrollButton:hover .scrollIcon {
+    transform: none;
+  }
+}

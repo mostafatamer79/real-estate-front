@@ -2,12 +2,13 @@
 import MobileAppHeader from "@/app/src/components/MobileAppHeader";
 
 import React, { useState, useEffect, Suspense } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { TabsContent } from '@/components/ui/tabs';
 import { SegmentedTabs, SegmentedList, SegmentedTrigger } from "@/components/ui/mobile-tabs";
 import { 
   Camera, Megaphone, ClipboardList, 
-  Sparkles, Info, LayoutDashboard
+  Sparkles, Info, LayoutDashboard, Users
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useLanguage } from "@/context/LanguageContext";
@@ -88,7 +89,14 @@ export default function MarketingPage({ embedded = false }: { embedded?: boolean
                             </div>
                         </div>
                         
-                        <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-3">
+                            <Link
+                                href="/marketing/providers"
+                                className="inline-flex min-h-11 items-center gap-2 px-4 py-2 bg-card rounded-2xl border border-border text-xs font-black text-slate-900 hover:bg-muted transition-colors"
+                            >
+                                <Users className="w-4 h-4" />
+                                <span>{language === 'ar' ? 'مزودو التسويق' : 'Marketing Providers'}</span>
+                            </Link>
                             <motion.button
                                 whileHover={{ scale: 1.015 }}
                                 whileTap={{ scale: 0.985 }}
