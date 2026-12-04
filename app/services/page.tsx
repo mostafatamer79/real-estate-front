@@ -186,6 +186,11 @@ export default function Services() {
                   {t("services.myRequests")}
                 </Link>
               </Button>
+              <Button asChild variant="default" className={styles.action}>
+                <Link href="/service-providers" aria-label={t("services.providerPortalAria")}>
+                  {t("services.providerPortal")}
+                </Link>
+              </Button>
             </nav>
           </div>
           {selected && <>

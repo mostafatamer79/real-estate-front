@@ -1,0 +1,33 @@
+{
+  "source": "Native browser captures, local website and synthetic demo data",
+  "batchSize": 4,
+  "webpQuality": 84,
+  "results": [
+    {
+      "file": "management-ar-dark",
+      "route": "/department-hub",
+      "language": "ar",
+      "theme": "dark",
+      "before4kBytes": 208930,
+      "optimized4kBytes": 233616,
+      "optimized8kBytes": 534888,
+      "width4k": 3840,
+      "height4k": 2880,
+      "width8k": 7680,
+      "height8k": 5760
+    },
+    {
+      "file": "management-en-dark",
+      "route": "/department-hub",
+      "language": "en",
+      "theme": "dark",
+      "before4kBytes": 222716,
+      "optimized4kBytes": 249456,
+      "optimized8kBytes": 556188,
+      "width4k": 3840,
+      "height4k": 2880,
+      "width8k": 7680,
+      "height8k": 5760
+    }
+  ]
+}

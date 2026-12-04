@@ -61,6 +61,14 @@ function LegalSelection() {
             <header className={styles.intro}>
               <h1 id="legal-page-title">{ar ? "الخدمات القانونية" : "Legal services"}</h1>
               <p>{ar ? "اختر نوع الخدمة القانونية لفتح النموذج المخصص." : "Choose a legal specialty to open its request form."}</p>
+              <nav className={styles.links} aria-label={ar ? "روابط القسم القانوني" : "Legal department links"}>
+                <Button asChild variant="outline" className={styles.action}>
+                  <Link href="/services/legal/providers">
+                    {ar ? "مساحة مزودي القسم القانوني والموثقين" : "Legal & notary providers"}
+                    <Forward aria-hidden="true" />
+                  </Link>
+                </Button>
+              </nav>
               {preview && admin && <p role="status">{ar ? "أنت في وضع معاينة المسؤول." : "You are viewing an admin preview."}</p>}
             </header>
             <section className={styles.directory} aria-labelledby="legal-directory">

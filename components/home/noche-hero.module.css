@@ -1,0 +1,214 @@
+.track {
+  position: relative;
+  width: 100%;
+  height: 260svh;
+  background: #0b0b0c;
+  isolation: isolate;
+}
+
+.hero {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  height: 100svh;
+  overflow: hidden;
+  background: #ebe1d7;
+  color: #ffffff;
+  direction: ltr;
+  --u: calc(100vw / 1440);
+}
+
+/* Architectural fallback backdrop when textures are loading or unavailable */
+.fallbackBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 70% 55% at 50% 38%,
+      rgba(255, 245, 230, 0.72) 0%,
+      rgba(235, 225, 215, 0) 70%
+    ),
+    linear-gradient(
+      180deg,
+      #c9d9e6 0%,
+      #dfd3c4 46%,
+      #c2b19d 74%,
+      #342c28 100%
+    );
+}
+
+.fallbackNightOverlay {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      circle at 22% 48%,
+      rgba(240, 128, 52, 0.28) 0%,
+      transparent 34%
+    ),
+    radial-gradient(
+      circle at 78% 46%,
+      rgba(240, 128, 52, 0.28) 0%,
+      transparent 34%
+    ),
+    radial-gradient(
+      ellipse 60% 45% at 50% 42%,
+      rgba(236, 138, 66, 0.16) 0%,
+      transparent 68%
+    ),
+    linear-gradient(
+      180deg,
+      #1d314b 0%,
+      #152236 48%,
+      #121622 76%,
+      #0b0b0c 100%
+    );
+  opacity: 0;
+  will-change: opacity;
+}
+
+.fallbackPerspectiveLines {
+  position: absolute;
+  inset: 0;
+  opacity: 0.22;
+  background-image:
+    linear-gradient(
+      to right,
+      transparent 49.85%,
+      rgba(255, 244, 228, 0.45) 50%,
+      transparent 50.15%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0,
+      transparent calc(12.5% - 1px),
+      rgba(36, 28, 22, 0.18) calc(12.5% - 1px),
+      rgba(36, 28, 22, 0.18) 12.5%
+    );
+}
+
+/* Main interactive WebGL / DOM street stage */
+.layers {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  will-change: clip-path;
+}
+
+.glCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.domPiecesLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.domPiece {
+  position: absolute;
+  top: 0;
+  overflow: hidden;
+  will-change: transform;
+}
+
+.domPieceCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.domPieceNight {
+  will-change: opacity;
+}
+
+.plateFallbackLayer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.plateImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  user-select: none;
+}
+
+.plateNightImg {
+  will-change: opacity;
+}
+
+/* Facade split halves */
+.facadeHalf {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  overflow: hidden;
+  background: #ebe1d7;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.facadeHalfLeft {
+  left: 0;
+}
+
+.facadeHalfRight {
+  right: 0;
+}
+
+.facadeCssFallback {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      180deg,
+      #ebe1d7 0%,
+      #ebe1d7 18%,
+      #f2eadf 18%,
+      #f2eadf 88%,
+      #dfd2c3 100%
+    );
+  border-inline-end: 1px solid rgba(110, 92, 74, 0.22);
+}
+
+.facadeImg {
+  position: absolute;
+  display: block;
+  max-width: none;
+  user-select: none;
+}
+
+/* A real facade is visible before hydration and while GPU textures decode. */
+.loadingFacade {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #ebe1d7 url("/artworks/noche/facade.webp") center / cover no-repeat;
+  pointer-events: none;
+  display: none;
+}
+.hero[data-render-mode="loading"] .loadingFacade { display: block; }
+.hero[data-render-mode="loading"] .facadeHalf { visibility: hidden; }
+.hero .fallbackBackdrop {
+  background: #ebe1d7 url("/artworks/noche/day.webp") center top / cover no-repeat;
+}
+.hero .fallbackNightOverlay {
+  background: url("/artworks/noche/night.webp") center top / cover no-repeat;
+}

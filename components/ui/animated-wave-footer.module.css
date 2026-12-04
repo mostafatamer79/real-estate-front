@@ -1,0 +1,7 @@
+.footer { position: relative; isolation: isolate; }
+.waves { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; border-radius: inherit; }
+.track { position: absolute; bottom: 0; left: 0; display: flex; width: 200%; height: clamp(16rem, 32vw, 28rem); color: var(--brand-accent); opacity: .065; animation: wave 32s linear infinite; }
+.track:nth-child(2) { opacity: .09; animation-duration: 45s; animation-direction: reverse; }
+.track svg { flex: 0 0 50%; width: 50%; height: 100%; }
+@keyframes wave { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .track { animation: none; } }

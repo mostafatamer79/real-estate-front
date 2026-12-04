@@ -6,11 +6,19 @@
 
 import type {
   DeliveryMode,
+  ProviderActivationState,
+  ProviderDestination,
   ProviderProfile,
   ProviderOpportunity,
   ProviderRegistrationField,
   ProviderSpecialization,
 } from "@/lib/providers";
+import { canAccessDepartment } from "@/lib/redesign-department-navigation";
+
+function isDeptServiceCategory(categoryId: string | null | undefined): boolean {
+  const id = String(categoryId || "").trim();
+  return id === "legal" || id.startsWith("legal_") || id === "marketing";
+}
 
 /**
  * Matches whether a dynamic registration field is enabled and applicable to the selected categories.
@@ -77,14 +85,297 @@ export function calculateMaxOffer(
   return profile?.maxOffer && profile.maxOffer > 0 ? profile.maxOffer : undefined;
 }
 
+export interface OfferEarningsBreakdown {
+  mode: "percentage" | "fixed";
+  totalCents: number;
+  totalSar: number;
+  commissionPercent: number | null;
+  platformFeeCents: number;
+  platformFeeSar: number;
+  netEarningsCents: number;
+  netEarningsSar: number;
+}
+
+/**
+ * Computes live offer fee & net earnings preview in SAR cents.
+ * Preserves explicit 0% (and 0 fixed fee) without truthiness fallback.
+ */
+export function calculateOfferEarningsBreakdown(
+  amountSar: number,
+  profile?: Pick<
+    ProviderProfile,
+    "agreementType" | "agreementValue" | "effectiveCommissionPercent"
+  > | null,
+  globalDefaultCommissionPercent = 0,
+): OfferEarningsBreakdown | null {
+  if (typeof amountSar !== "number" || !Number.isFinite(amountSar) || amountSar <= 0) {
+    return null;
+  }
+
+  const totalCents = Math.round(amountSar * 100);
+  if (totalCents <= 0) {
+    return null;
+  }
+
+  const hasExplicitEffectivePercent =
+    typeof profile?.effectiveCommissionPercent === "number" &&
+    Number.isFinite(profile.effectiveCommissionPercent);
+
+  if (
+    profile?.agreementType === "fixed" &&
+    typeof profile.agreementValue === "number" &&
+    Number.isFinite(profile.agreementValue) &&
+    !hasExplicitEffectivePercent
+  ) {
+    const platformFeeCents = Math.max(0, Math.round(profile.agreementValue * 100));
+    const netEarningsCents = Math.max(0, totalCents - platformFeeCents);
+    return {
+      mode: "fixed",
+      totalCents,
+      totalSar: totalCents / 100,
+      commissionPercent: null,
+      platformFeeCents,
+      platformFeeSar: platformFeeCents / 100,
+      netEarningsCents,
+      netEarningsSar: netEarningsCents / 100,
+    };
+  }
+
+  const rawPercent = hasExplicitEffectivePercent
+    ? (profile!.effectiveCommissionPercent as number)
+    : profile?.agreementType === "percentage" &&
+        typeof profile.agreementValue === "number" &&
+        Number.isFinite(profile.agreementValue)
+      ? profile.agreementValue
+      : typeof globalDefaultCommissionPercent === "number" &&
+          Number.isFinite(globalDefaultCommissionPercent)
+        ? globalDefaultCommissionPercent
+        : 0;
+
+  const commissionPercent = Math.min(100, Math.max(0, rawPercent));
+  const platformFeeCents = Math.round((totalCents * commissionPercent) / 100);
+  const netEarningsCents = totalCents - platformFeeCents;
+
+  return {
+    mode: "percentage",
+    totalCents,
+    totalSar: totalCents / 100,
+    commissionPercent,
+    platformFeeCents,
+    platformFeeSar: platformFeeCents / 100,
+    netEarningsCents,
+    netEarningsSar: netEarningsCents / 100,
+  };
+}
+
+export const OFFER_NOTE_MIN_LENGTH = 10;
+export const OFFER_NOTE_MAX_LENGTH = 2000;
+
+export function validateOfferNote(note: string): {
+  valid: boolean;
+  errorKey?: "note_too_short" | "note_too_long";
+} {
+  const trimmed = (note ?? "").trim();
+  if (trimmed.length < OFFER_NOTE_MIN_LENGTH) {
+    return { valid: false, errorKey: "note_too_short" };
+  }
+  if (trimmed.length > OFFER_NOTE_MAX_LENGTH) {
+    return { valid: false, errorKey: "note_too_long" };
+  }
+  return { valid: true };
+}
+
+/**
+ * Resolves the effective provider activationState from backend field or legacy status.
+ */
+export function resolveEffectiveActivationState(
+  profile?: Pick<
+    ProviderProfile,
+    "status" | "activationState" | "activationFee" | "activationPaidAt"
+  > | null,
+): ProviderActivationState | null {
+  if (!profile) return null;
+  if (profile.activationState) return profile.activationState;
+  if (profile.status === "rejected") return "rejected";
+  if (profile.status === "suspended") return "suspended";
+  if (profile.status === "approved") {
+    if (
+      typeof profile.activationFee === "number" &&
+      profile.activationFee > 0 &&
+      !profile.activationPaidAt
+    ) {
+      return "payment_required";
+    }
+    return "active";
+  }
+  return "pending_review";
+}
+
+/**
+ * Resolves the effective destination of a provider profile, preserving legacy notary and category profiles.
+ */
+export function resolveEffectiveDestination(
+  profile?: Pick<
+    ProviderProfile,
+    "destination" | "kind" | "categories" | "requestedCategories"
+  > | null,
+): ProviderDestination | null {
+  if (!profile) return null;
+  if (
+    profile.destination === "services" ||
+    profile.destination === "marketing" ||
+    profile.destination === "legal"
+  ) {
+    return profile.destination;
+  }
+  if (profile.kind === "notary") {
+    return "legal";
+  }
+  const categories = [
+    ...(profile.categories || []),
+    ...(profile.requestedCategories || []),
+  ].filter(Boolean);
+  if (categories.length > 0 && categories.every((c) => c === "marketing")) {
+    return "marketing";
+  }
+  if (
+    categories.length > 0 &&
+    categories.every((c) => c === "legal" || c.startsWith("legal_"))
+  ) {
+    return "legal";
+  }
+  return "services";
+}
+
+export function hasDepartmentProviderAccess(
+  profile:
+    | Pick<
+        ProviderProfile,
+        "destination" | "kind" | "categories" | "requestedCategories"
+      >
+    | null
+    | undefined,
+  department: "marketing" | "legal",
+): boolean {
+  if (!profile) return false;
+  if (profile.destination === department) return true;
+  if (department === "legal" && profile.kind === "notary") return true;
+  const cats = profile.categories || [];
+  if (department === "marketing") {
+    return cats.includes("marketing") || (!profile.destination && (profile.requestedCategories || []).includes("marketing"));
+  }
+  return (
+    cats.some((c) => c === "legal" || c.startsWith("legal_")) ||
+    (!profile.destination &&
+      (profile.requestedCategories || []).some(
+        (c) => c === "legal" || c.startsWith("legal_"),
+      ))
+  );
+}
+
+export function hasGeneralProviderAccess(
+  profile:
+    | Pick<
+        ProviderProfile,
+        "destination" | "kind" | "categories" | "services" | "requestedCategories"
+      >
+    | null
+    | undefined,
+): boolean {
+  if (!profile) return false;
+  if (profile.destination === "services") return true;
+  if (
+    Array.isArray(profile.services) &&
+    profile.services.some((s) => !isDeptServiceCategory(s.category))
+  ) {
+    return true;
+  }
+  if (
+    !profile.destination &&
+    profile.kind !== "notary" &&
+    Array.isArray(profile.categories) &&
+    profile.categories.some((c) => !isDeptServiceCategory(c))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export interface HubProviderTarget {
+  key: string;
+  labelAr: string;
+  labelEn: string;
+  href: string;
+}
+
+/**
+ * Resolves provider-specific department links for the hub without elevating staff permissions.
+ */
+export function resolveHubProviderTargets(
+  user:
+    | {
+        role?: string;
+        departments?: unknown;
+        departmentPermissions?: Record<string, unknown>;
+      }
+    | null
+    | undefined,
+  profile:
+    | Pick<
+        ProviderProfile,
+        | "status"
+        | "activationState"
+        | "activationFee"
+        | "activationPaidAt"
+        | "destination"
+        | "kind"
+        | "categories"
+        | "requestedCategories"
+      >
+    | null
+    | undefined,
+): HubProviderTarget[] {
+  if (!user || !profile) return [];
+  const targets: HubProviderTarget[] = [];
+
+  if (
+    !canAccessDepartment(user, "marketing") &&
+    hasDepartmentProviderAccess(profile, "marketing")
+  ) {
+    targets.push({
+      key: "marketing_providers",
+      labelAr: "مساحة مزودي التسويق",
+      labelEn: "Marketing Providers",
+      href: "/marketing/providers",
+    });
+  }
+
+  if (
+    !canAccessDepartment(user, "legal") &&
+    hasDepartmentProviderAccess(profile, "legal")
+  ) {
+    targets.push({
+      key: "legal_providers",
+      labelAr: "مساحة مزودي القانونية",
+      labelEn: "Legal Providers",
+      href: "/services/legal/providers",
+    });
+  }
+
+  return targets;
+}
+
 /**
  * Determines whether a given opportunity is currently actionable (can accept a bid).
  * Guarantees that stale opportunities on previous pages or during refresh/page loading
  * are strictly NON-actionable.
  */
 export function isOpportunityActionable(params: {
-  item: Pick<ProviderOpportunity, "ownOffer" | "availableDeliveryModes">;
-  profile?: Pick<ProviderProfile, "status"> | null;
+  item: Pick<ProviderOpportunity, "ownOffer" | "availableDeliveryModes" | "canOffer">;
+  profile?: Pick<
+    ProviderProfile,
+    "status" | "activationState" | "activationFee" | "activationPaidAt"
+  > | null;
   licenseBlocked: boolean;
   isPageLoading: boolean;
   isBusy: boolean;
@@ -93,7 +384,8 @@ export function isOpportunityActionable(params: {
 
   if (isPageLoading || isBusy) return false;
   if (licenseBlocked) return false;
-  if (profile?.status !== "approved") return false;
+  if (resolveEffectiveActivationState(profile) !== "active") return false;
+  if (item.canOffer === false) return false;
   if (item.ownOffer) return false;
   if (item.availableDeliveryModes && item.availableDeliveryModes.length === 0) return false;
 
@@ -134,7 +426,13 @@ export function validateUploadFile(file?: {
 
 export interface OfferValidationResult {
   valid: boolean;
-  errorKey?: "amount_invalid" | "below_min" | "above_max" | "invalid_delivery_mode";
+  errorKey?:
+    | "amount_invalid"
+    | "below_min"
+    | "above_max"
+    | "invalid_delivery_mode"
+    | "note_too_short"
+    | "note_too_long";
 }
 
 /**
@@ -145,6 +443,7 @@ export function validateOfferSubmission(
   mode: DeliveryMode,
   profile?: ProviderProfile | null,
   opportunity?: ProviderOpportunity | null,
+  note?: string,
 ): OfferValidationResult {
   if (typeof amount !== "number" || isNaN(amount) || amount <= 0) {
     return { valid: false, errorKey: "amount_invalid" };
@@ -164,6 +463,13 @@ export function validateOfferSubmission(
   const allowedModes = opportunity?.availableDeliveryModes ?? profile?.deliveryModes ?? ["online"];
   if (!allowedModes.includes(mode)) {
     return { valid: false, errorKey: "invalid_delivery_mode" };
+  }
+
+  if (note !== undefined) {
+    const noteResult = validateOfferNote(note);
+    if (!noteResult.valid) {
+      return { valid: false, errorKey: noteResult.errorKey };
+    }
   }
 
   return { valid: true };

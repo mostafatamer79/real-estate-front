@@ -1,0 +1,310 @@
+.section {
+  --circle-size: 112px;
+  --step-gap: clamp(24px, 3.2vw, 52px);
+  background: var(--home-section-raised, var(--section-paper));
+  border-block: 1px solid var(--line);
+}
+
+.heading {
+  max-width: 1000px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 15px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.section .heading h2 {
+  font-size: clamp(30px, 3.5vw, 52px);
+  line-height: 1.4;
+  text-wrap: balance;
+  margin: 26px 0 20px;
+  letter-spacing: -0.025em;
+}
+
+.section[dir="rtl"] .heading h2 {
+  letter-spacing: 0;
+}
+
+.section .heading p {
+  max-width: 68ch;
+  margin: 0 auto;
+  color: var(--muted);
+  font-size: clamp(16px, 1.5vw, 20px);
+  line-height: 1.85;
+  text-wrap: pretty;
+}
+
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: clamp(56px, 7vw, 100px) 0 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--step-gap);
+}
+
+.step {
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  text-align: center;
+}
+
+.iconCircle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--circle-size);
+  height: var(--circle-size);
+  flex: 0 0 auto;
+  color: var(--ink);
+}
+
+.iconCircle::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.5px dashed var(--line);
+  border-radius: 50%;
+  animation: breathe 6s ease-in-out infinite;
+  animation-delay: calc(var(--step-index) * 650ms);
+  animation-play-state: paused;
+}
+
+.icon {
+  width: 35px;
+  height: 35px;
+  color: var(--sage);
+}
+
+.number {
+  position: absolute;
+  inset-block-start: -11px;
+  inset-inline-start: calc(50% - 17px);
+  min-width: 34px;
+  padding: 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.connector {
+  position: absolute;
+  top: calc(var(--circle-size) / 2 - 24px);
+  inset-inline-start: calc(50% + var(--circle-size) / 2 + 12px);
+  width: calc(100% + var(--step-gap) - var(--circle-size) - 24px);
+  height: 48px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.section[dir="rtl"] .connector {
+  transform: scaleX(-1);
+}
+
+.verticalPath { display: none; }
+
+.rail,
+.track,
+.glow,
+.trail,
+.spark {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+}
+
+.rail {
+  stroke: var(--line);
+  stroke-width: 1.5;
+  opacity: 0.5;
+}
+
+.track {
+  stroke: var(--sage);
+  stroke-width: 1.3;
+  stroke-dasharray: 2 9;
+  opacity: 0.45;
+  animation: drift 12s linear infinite;
+  animation-play-state: paused;
+}
+
+.glow,
+.trail,
+.spark {
+  stroke: var(--sage);
+  stroke-dasharray: 12 88;
+  animation: stream 3.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation-delay: calc(var(--step-index) * 800ms);
+  animation-play-state: paused;
+}
+
+.glow {
+  stroke-width: 8;
+  opacity: 0;
+  filter: blur(3px);
+}
+
+.trail {
+  stroke-width: 2.5;
+  opacity: 0;
+}
+
+.spark {
+  stroke: var(--ink);
+  stroke-width: 3.5;
+  stroke-dasharray: 0.5 99.5;
+  animation-name: spark;
+  opacity: 0;
+  filter: drop-shadow(0 0 4px var(--sage));
+}
+
+.section[data-running="true"] .track,
+.section[data-running="true"] .glow,
+.section[data-running="true"] .trail,
+.section[data-running="true"] .spark,
+.section[data-running="true"] .iconCircle::before,
+.section[data-running="true"] .iconCircle::after {
+  animation-play-state: running;
+}
+
+.iconCircle::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border: 1px solid var(--sage);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: arrival 3.4s ease-out infinite;
+  animation-delay: calc((var(--step-index) - 1) * 800ms + 2.4s);
+  animation-play-state: paused;
+}
+
+.copy {
+  margin-top: 30px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+}
+
+.section .step h3 {
+  font-size: clamp(19px, 1.6vw, 24px);
+  line-height: 1.6;
+  text-wrap: balance;
+  color: var(--ink);
+}
+
+.section .short {
+  margin: 8px 0 14px;
+  color: var(--sage);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.section .description {
+  max-width: 32ch;
+  color: var(--muted);
+  margin: 0 0 24px;
+  font-size: 15px;
+  line-height: 1.95;
+}
+
+@keyframes drift {
+  to { stroke-dashoffset: -110; }
+}
+
+@keyframes stream {
+  0% { stroke-dashoffset: 12; opacity: 0; }
+  8% { opacity: 0.8; }
+  84% { opacity: 0.8; }
+  100% { stroke-dashoffset: -100; opacity: 0; }
+}
+
+@keyframes spark {
+  0% { stroke-dashoffset: 0; opacity: 0; }
+  8% { opacity: 1; }
+  84% { opacity: 1; }
+  100% { stroke-dashoffset: -112; opacity: 0; }
+}
+
+@keyframes arrival {
+  0%, 62%, 100% { transform: scale(0.96); opacity: 0; }
+  72% { transform: scale(1); opacity: 0.6; }
+  96% { transform: scale(1.18); opacity: 0; }
+}
+
+@keyframes breathe {
+  0%, 65%, 100% { transform: scale(1); border-color: var(--line); }
+  20%, 35% { transform: scale(1.045); border-color: var(--sage); }
+}
+
+@media (max-width: 900px) {
+  .section { --circle-size: 76px; }
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-top: 48px;
+  }
+  .step {
+    display: grid;
+    grid-template-columns: var(--circle-size) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+    text-align: start;
+    padding-bottom: 44px;
+  }
+  .step:last-child { padding-bottom: 0; }
+  .copy { margin-top: 0; align-items: flex-start; }
+  .icon { width: 28px; height: 28px; }
+  .section .step h3 { font-size: 22px; }
+  .section .description { max-width: 60ch; margin-bottom: 12px; }
+  .connector {
+    top: calc(var(--circle-size) + 12px);
+    inset-inline-start: calc(var(--circle-size) / 2 - 12px);
+    width: 24px;
+    height: calc(100% - var(--circle-size) - 24px);
+  }
+  .horizontalPath { display: none; }
+  .verticalPath { display: initial; }
+}
+
+@media (max-width: 480px) {
+  .section { --circle-size: 64px; }
+  .step { gap: 18px; }
+  .section .step h3 { font-size: 20px; }
+  .section .description { font-size: 14px; }
+  .section .heading h2 { font-size: 30px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iconCircle::before,
+  .iconCircle::after,
+  .track,
+  .glow,
+  .trail,
+  .spark {
+    animation: none;
+    transform: none;
+  }
+  .glow,
+  .trail,
+  .spark,
+  .iconCircle::after { display: none; }
+}

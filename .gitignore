@@ -53,3 +53,6 @@ graphify-out/
 !.codex/skills/graphify/**
 !.codex/skills/superpowers/
 !.codex/skills/superpowers/**
+
+# 21st.dev CLI local workspace
+.21st/

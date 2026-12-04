@@ -28,40 +28,48 @@ import {
 import { loginHref } from "@/lib/auth-navigation";
 import {
   providerApi,
+  providerDestinationLabel,
   providerError,
-  providerStatus,
   deliveryLabel,
   type DeliveryMode,
+  type ProviderDestination,
   type ProviderProfile,
   type ProviderOpportunity,
   type ProviderSpecialization,
   type ProviderRegistrationField,
+  type ServiceGrant,
 } from "@/lib/providers";
 import ServiceCategoryBrowser from "@/components/providers/ServiceCategoryBrowser";
-import { type ServiceSelection } from "@/lib/service-navigation";
-import ServiceCategoryTree from "@/components/providers/ServiceCategoryTree";
+import ServiceGrantPicker from "@/components/providers/ServiceGrantPicker";
+import ProviderStatusBanner from "@/components/providers/ProviderStatusBanner";
+import ProviderOpportunityCard from "@/components/providers/ProviderOpportunityCard";
+import ProviderOfferDialog from "@/components/providers/ProviderOfferDialog";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+  categoriesFromServiceGrants,
+  filterGeneralServiceGrants,
+  normalizeServiceGrants,
+  type ServiceSelection,
+} from "@/lib/service-navigation";
 import {
+  calculateMaxOffer,
+  calculateMinOffer,
+  hasDepartmentProviderAccess,
+  hasGeneralProviderAccess,
   matchesFieldCategories,
   matchesSpecialization,
-  calculateMinOffer,
-  calculateMaxOffer,
-  isOpportunityActionable,
-  validateUploadFile,
+  OFFER_NOTE_MAX_LENGTH,
+  OFFER_NOTE_MIN_LENGTH,
+  resolveEffectiveActivationState,
+  resolveEffectiveDestination,
   validateOfferSubmission,
+  validateUploadFile,
   getTrackingNavigationContract,
 } from "@/lib/redesign-chat02-provider-helpers";
 import NafathVerification from "@/components/profile/NafathVerification";
 import styles from "./provider-registration.module.css";
 
 const INVITE_STORAGE_KEY = "providerInvitationToken";
-type InviteState = "idle" | "checking" | "valid" | "invalid" | "missing";
+type InviteState = "idle" | "checking" | "valid" | "invalid" | "public";
 
 export default function ProviderPage() {
   const { user, isLoading, isAuthenticated, updateUser } = useAuth();
@@ -69,7 +77,6 @@ export default function ProviderPage() {
   const { language } = useLanguage();
   const ar = language === "ar";
 
-  // Keep a stable ref for language to prevent re-creating load callback when language changes
   const arRef = useRef(ar);
   arRef.current = ar;
 
@@ -91,16 +98,26 @@ export default function ProviderPage() {
   const [inviteToken, setInviteToken] = useState("");
   const [inviteState, setInviteState] = useState<InviteState>("idle");
   const [inviteExpiresAt, setInviteExpiresAt] = useState<string | null>(null);
+  const [inviteDestination, setInviteDestination] =
+    useState<ProviderDestination | null>(null);
   const [inviteError, setInviteError] = useState("");
 
   // Metadata catalogs
-  const [registrationFields, setRegistrationFields] = useState<ProviderRegistrationField[]>([]);
-  const [specializations, setSpecializations] = useState<ProviderSpecialization[]>([]);
+  const [registrationFields, setRegistrationFields] = useState<
+    ProviderRegistrationField[]
+  >([]);
+  const [specializations, setSpecializations] = useState<
+    ProviderSpecialization[]
+  >([]);
 
-  // Registration Form State (persisted across language toggle, failed submit, and refresh)
+  // Registration Form State
+  const [destination, setDestination] =
+    useState<ProviderDestination>("services");
   const [kind, setKind] = useState<"general" | "notary">("general");
   const [city, setCity] = useState("");
-  const [categories, setCategories] = useState<string[]>([]);
+  const [requestedServices, setRequestedServices] = useState<ServiceGrant[]>(
+    [],
+  );
   const [deliveryModes, setDeliveryModes] = useState<DeliveryMode[]>([]);
   const [licenseNumber, setLicenseNumber] = useState("");
   const [licenseDocument, setLicenseDocument] = useState("");
@@ -108,14 +125,18 @@ export default function ProviderPage() {
   const [licenseExpiryDate, setLicenseExpiryDate] = useState("");
   const [notes, setNotes] = useState("");
   const [specializationId, setSpecializationId] = useState("");
-  const [registrationAnswers, setRegistrationAnswers] = useState<Record<string, string>>({});
+  const [registrationAnswers, setRegistrationAnswers] = useState<
+    Record<string, string>
+  >({});
 
   // Opportunities & Marketplace State
   const [page, setPage] = useState(1);
   const [displayedPage, setDisplayedPage] = useState(1);
   const [opportunitiesLoading, setOpportunitiesLoading] = useState(false);
   const [opportunityError, setOpportunityError] = useState("");
-  const [serviceSelection, setServiceSelection] = useState<ServiceSelection>({});
+  const [serviceSelection, setServiceSelection] = useState<ServiceSelection>(
+    {},
+  );
   const [total, setTotal] = useState(0);
   const [opportunities, setOpportunities] = useState<ProviderOpportunity[]>([]);
   const [selected, setSelected] = useState<ProviderOpportunity | null>(null);
@@ -123,8 +144,18 @@ export default function ProviderPage() {
   const [mode, setMode] = useState<DeliveryMode>("online");
   const [offerNote, setOfferNote] = useState("");
 
+  const activationState = resolveEffectiveActivationState(profile);
+  const isEffectivelyActive = activationState === "active";
+  const showGeneralOpportunities =
+    isEffectivelyActive && hasGeneralProviderAccess(profile);
   const licenseBlocked =
-    !!profile && (!!licenseDatesError(profile, ar) || providerLicenseExpired(profile));
+    !!profile &&
+    (!!licenseDatesError(profile, ar) || providerLicenseExpired(profile));
+
+  const selectedCategoriesForFields =
+    destination === "services"
+      ? categoriesFromServiceGrants(requestedServices)
+      : [destination];
 
   const markDirty = (fieldName: string) => {
     dirtyFieldsRef.current.add(fieldName);
@@ -155,11 +186,16 @@ export default function ProviderPage() {
         setSpecializations(typeResult.data || []);
         setRegistrationFields(fieldResult.data || []);
 
-        // Initial hydration: only populate form fields on initial hydration if they are not dirty
         if (!hasHydratedFormRef.current) {
           hasHydratedFormRef.current = true;
           if (next) {
-            if (!dirtyFieldsRef.current.has("kind")) setKind(next.kind || "general");
+            const effectiveDest = resolveEffectiveDestination(next) || "services";
+            if (!dirtyFieldsRef.current.has("destination")) {
+              setDestination(effectiveDest);
+            }
+            if (!dirtyFieldsRef.current.has("kind")) {
+              setKind(next.kind || "general");
+            }
             if (!dirtyFieldsRef.current.has("specializationId")) {
               setSpecializationId(next.specializationId || "");
             }
@@ -167,8 +203,10 @@ export default function ProviderPage() {
               setRegistrationAnswers(next.registrationAnswers || {});
             }
             if (!dirtyFieldsRef.current.has("city")) setCity(next.city || "");
-            if (!dirtyFieldsRef.current.has("categories")) {
-              setCategories(next.requestedCategories || []);
+            if (!dirtyFieldsRef.current.has("requestedServices")) {
+              setRequestedServices(
+                filterGeneralServiceGrants(next.requestedServices || []),
+              );
             }
             if (!dirtyFieldsRef.current.has("deliveryModes")) {
               setDeliveryModes(next.deliveryModes || []);
@@ -185,22 +223,28 @@ export default function ProviderPage() {
             if (!dirtyFieldsRef.current.has("licenseExpiryDate")) {
               setLicenseExpiryDate(next.licenseExpiryDate || "");
             }
-            if (!dirtyFieldsRef.current.has("notes")) setNotes(next.notes || "");
+            if (!dirtyFieldsRef.current.has("notes")) {
+              setNotes(next.notes || "");
+            }
           }
         }
 
-        // Fetch opportunities only if approved and license is not expired
-        if (
-          next?.status === "approved" &&
+        const nextActivation = resolveEffectiveActivationState(next);
+        const canLoadGeneral =
+          !!next &&
+          nextActivation === "active" &&
+          hasGeneralProviderAccess(next) &&
           !licenseDatesError(next) &&
-          !providerLicenseExpired(next)
-        ) {
+          !providerLicenseExpired(next);
+
+        if (canLoadGeneral) {
           setOpportunitiesLoading(true);
           setOpportunityError("");
           try {
             const oppResult = await providerApi.opportunities(targetPage, {
               category: serviceSelection.branch || serviceSelection.category,
               service: serviceSelection.service,
+              scope: "services",
             });
             if (revision !== loadRevision.current || !mountedRef.current) return;
             setOpportunities(oppResult.data?.items || []);
@@ -208,7 +252,6 @@ export default function ProviderPage() {
             setDisplayedPage(targetPage);
           } catch (oppErr) {
             if (revision !== loadRevision.current || !mountedRef.current) return;
-            // On pagination failure, do not leave stale opportunities actionable as the new page.
             setOpportunityError(
               providerError(
                 oppErr,
@@ -232,7 +275,9 @@ export default function ProviderPage() {
         setError(
           providerError(
             err,
-            arRef.current ? "تعذر تحميل بيانات المزود" : "Could not load provider data",
+            arRef.current
+              ? "تعذر تحميل بيانات المزود"
+              : "Could not load provider data",
           ),
         );
       } finally {
@@ -253,7 +298,8 @@ export default function ProviderPage() {
   }, []);
 
   useEffect(() => {
-    const queryInvite = new URLSearchParams(window.location.search).get("invite")?.trim() || "";
+    const queryInvite =
+      new URLSearchParams(window.location.search).get("invite")?.trim() || "";
     if (queryInvite) {
       try {
         sessionStorage.setItem(INVITE_STORAGE_KEY, queryInvite);
@@ -264,7 +310,8 @@ export default function ProviderPage() {
       return;
     }
     try {
-      const storedInvite = sessionStorage.getItem(INVITE_STORAGE_KEY)?.trim() || "";
+      const storedInvite =
+        sessionStorage.getItem(INVITE_STORAGE_KEY)?.trim() || "";
       if (storedInvite) setInviteToken(storedInvite);
     } catch {
       // Ignore storage access errors.
@@ -304,14 +351,19 @@ export default function ProviderPage() {
     if (!isAuthenticated || !profileReady) return;
     if (profile) {
       setInviteError("");
-      if (profile.status === "approved") {
+      const state = resolveEffectiveActivationState(profile);
+      if (state === "active") {
         try {
           sessionStorage.removeItem(INVITE_STORAGE_KEY);
           sessionStorage.removeItem("providerRegistrationReturn");
         } catch {
           // Ignore storage errors.
         }
-      } else if (profile.status === "pending" && !user?.nafathVerifiedAt) {
+      } else if (
+        (state === "pending_review" || state === "identity_required") &&
+        !profile.identityVerified &&
+        !user?.nafathVerifiedAt
+      ) {
         try {
           sessionStorage.setItem("providerRegistrationReturn", "1");
         } catch {
@@ -322,13 +374,10 @@ export default function ProviderPage() {
     }
 
     if (!inviteToken) {
-      setInviteState("missing");
+      setInviteState("public");
       setInviteExpiresAt(null);
-      setInviteError(
-        ar
-          ? "يتطلب التسجيل كمزود خدمة جديد رابط دعوة صالح من الإدارة."
-          : "Registering as a new provider requires a valid invitation link from the administration.",
-      );
+      setInviteDestination(null);
+      setInviteError("");
       return;
     }
 
@@ -342,14 +391,34 @@ export default function ProviderPage() {
         if (res.data?.valid) {
           setInviteState("valid");
           setInviteExpiresAt(res.data.expiresAt || null);
+          const invitedDest = res.data.destination || "services";
+          setInviteDestination(invitedDest);
           setInviteError("");
+
+          // Hydrate initial values from valid invitation (respecting dirty fields)
+          if (!dirtyFieldsRef.current.has("destination")) {
+            setDestination(invitedDest);
+          }
+          if (!dirtyFieldsRef.current.has("kind") && invitedDest !== "legal") {
+            setKind("general");
+          }
+          if (!dirtyFieldsRef.current.has("requestedServices")) {
+            if (invitedDest === "services") {
+              setRequestedServices(
+                filterGeneralServiceGrants(res.data.requestedServices || []),
+              );
+            } else {
+              setRequestedServices([]);
+            }
+          }
         } else {
           setInviteState("invalid");
           setInviteExpiresAt(null);
+          setInviteDestination(null);
           setInviteError(
             ar
-              ? "رابط الدعوة غير صالح أو منتهي الصلاحية. يرجى طلب رابط دعوة جديد من الإدارة."
-              : "The invitation link is invalid or expired. Please request a new invitation link from the administration.",
+              ? "رابط الدعوة غير صالح أو منتهي الصلاحية. يمكنك طلب دعوة جديدة أو بدء التقديم العام بدون دعوة."
+              : "The invitation link is invalid or expired. Request a new invitation or start a public application.",
           );
         }
       })
@@ -357,12 +426,13 @@ export default function ProviderPage() {
         if (cancelled) return;
         setInviteState("invalid");
         setInviteExpiresAt(null);
+        setInviteDestination(null);
         setInviteError(
           providerError(
             err,
             ar
-              ? "رابط الدعوة غير صالح أو منتهي الصلاحية. يرجى طلب رابط دعوة جديد من الإدارة."
-              : "The invitation link is invalid or expired. Please request a new invitation link from the administration.",
+              ? "رابط الدعوة غير صالح أو منتهي الصلاحية. يمكنك بدء التقديم العام بدون دعوة."
+              : "The invitation link is invalid or expired. You can start a public application instead.",
           ),
         );
       });
@@ -370,11 +440,75 @@ export default function ProviderPage() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, profileReady, profile, inviteToken, ar, user?.nafathVerifiedAt]);
+  }, [
+    isAuthenticated,
+    profileReady,
+    profile,
+    inviteToken,
+    ar,
+    user?.nafathVerifiedAt,
+  ]);
+
+  const startPublicApplication = () => {
+    try {
+      sessionStorage.removeItem(INVITE_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors.
+    }
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("invite");
+      window.history.replaceState(
+        null,
+        "",
+        `${url.pathname}${url.search ? url.search : ""}`,
+      );
+    }
+    setInviteToken("");
+    setInviteState("public");
+    setInviteExpiresAt(null);
+    setInviteDestination(null);
+    setInviteError("");
+    if (!dirtyFieldsRef.current.has("destination")) {
+      setDestination("services");
+    }
+    if (!dirtyFieldsRef.current.has("requestedServices")) {
+      setRequestedServices([]);
+    }
+  };
 
   const apply = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy || submittingApply) return;
+
+    if (!profile && inviteState === "invalid") {
+      setError(
+        ar
+          ? "رابط الدعوة غير صالح. اختر «التقديم بدون دعوة» للمتابعة كمتقدم عام."
+          : "Invalid invitation link. Choose 'Apply without an invitation' to continue as a public applicant.",
+      );
+      return;
+    }
+
+    if (destination === "services" && requestedServices.length === 0) {
+      setError(
+        ar
+          ? "يرجى اختيار خدمة واحدة على الأقل ضمن الخدمات العامة."
+          : "Please select at least one general service.",
+      );
+      return;
+    }
+
+    const effectiveKind = destination === "legal" ? kind : "general";
+
+    if (effectiveKind === "notary" && (!licenseNumber.trim() || !licenseDocument)) {
+      setError(
+        ar
+          ? "رقم ترخيص التوثيق ومستند الترخيص مطلوبان للموثق المعتمد."
+          : "Notary license number and document are required.",
+      );
+      return;
+    }
 
     const dateError = licenseDatesError(
       {
@@ -388,34 +522,39 @@ export default function ProviderPage() {
       return;
     }
 
-    if (!profile && (inviteState !== "valid" || !inviteToken)) {
-      setError(
-        inviteError ||
-          (ar
-            ? "يلزم رابط دعوة صالح من الإدارة للتسجيل كمزود خدمة جديد."
-            : "A valid administration invitation link is required to register as a new provider."),
-      );
-      return;
-    }
-
     setSubmittingApply(true);
     setBusy(true);
     setError("");
 
+    const cleanServices =
+      destination === "services"
+        ? filterGeneralServiceGrants(normalizeServiceGrants(requestedServices))
+        : [];
+    const derivedCategories =
+      destination === "services"
+        ? categoriesFromServiceGrants(cleanServices)
+        : [];
+
     try {
       const res = await providerApi.apply({
-        invitationToken: !profile ? inviteToken : undefined,
-        kind,
+        invitationToken:
+          !profile && inviteState === "valid" && inviteToken
+            ? inviteToken
+            : undefined,
+        destination,
+        kind: effectiveKind,
         registrationAnswers,
-        specializationId: kind === "general" ? specializationId || undefined : undefined,
+        specializationId:
+          destination === "services" ? specializationId || undefined : undefined,
         city,
-        requestedCategories: categories,
+        requestedCategories: derivedCategories,
+        requestedServices: cleanServices,
         deliveryModes,
-        licenseNumber,
-        licenseDocument,
+        licenseNumber: licenseNumber.trim() || undefined,
+        licenseDocument: licenseDocument || undefined,
         licenseIssueDate: licenseIssueDate || undefined,
         licenseExpiryDate: licenseExpiryDate || undefined,
-        notes,
+        notes: notes.trim() || undefined,
       });
 
       if (!mountedRef.current) return;
@@ -428,15 +567,17 @@ export default function ProviderPage() {
       } catch {
         // Ignore storage errors.
       }
+      setInviteToken("");
       setProfile(res.data);
       await load();
     } catch (err) {
       if (!mountedRef.current) return;
-      // Retain all dirty fields and document references on failure
       setError(
         providerError(
           err,
-          ar ? "تعذر حفظ بيانات التسجيل" : "Could not save registration application",
+          ar
+            ? "تعذر حفظ بيانات التسجيل"
+            : "Could not save registration application",
         ),
       );
     } finally {
@@ -488,7 +629,9 @@ export default function ProviderPage() {
       setError(
         providerError(
           err,
-          ar ? "تعذر رفع المستند المرفق" : "Could not upload attached document",
+          ar
+            ? "تعذر رفع المستند المرفق"
+            : "Could not upload attached document",
         ),
       );
     } finally {
@@ -505,7 +648,13 @@ export default function ProviderPage() {
     const numericAmount = Number(amount);
     const minAllowed = calculateMinOffer(profile);
     const maxAllowed = calculateMaxOffer(profile);
-    const validation = validateOfferSubmission(numericAmount, mode, profile, selected);
+    const validation = validateOfferSubmission(
+      numericAmount,
+      mode,
+      profile,
+      selected,
+      offerNote,
+    );
 
     if (!validation.valid) {
       if (validation.errorKey === "below_min") {
@@ -526,8 +675,24 @@ export default function ProviderPage() {
             ? "طريقة تقديم الخدمة المحددة غير مسموحة لهذه الفرصة"
             : "Selected delivery mode is not permitted for this opportunity",
         );
+      } else if (validation.errorKey === "note_too_short") {
+        setOfferError(
+          ar
+            ? `يرجى كتابة وصف واضح لطريقة العمل (${OFFER_NOTE_MIN_LENGTH} أحرف على الأقل)`
+            : `Please enter a work approach description (at least ${OFFER_NOTE_MIN_LENGTH} characters)`,
+        );
+      } else if (validation.errorKey === "note_too_long") {
+        setOfferError(
+          ar
+            ? `وصف طريقة العمل يتجاوز الحد الأقصى (${OFFER_NOTE_MAX_LENGTH} حرف)`
+            : `Work description exceeds maximum length (${OFFER_NOTE_MAX_LENGTH} characters)`,
+        );
       } else {
-        setOfferError(ar ? "يرجى تحديد مبلغ صالح للعرض" : "Please enter a valid offer amount");
+        setOfferError(
+          ar
+            ? "يرجى تحديد مبلغ صالح للعرض"
+            : "Please enter a valid offer amount",
+        );
       }
       return;
     }
@@ -540,7 +705,7 @@ export default function ProviderPage() {
       await providerApi.offer(selected.id, {
         amount: numericAmount,
         deliveryMode: mode,
-        note: offerNote,
+        note: offerNote.trim(),
       });
 
       if (!mountedRef.current) return;
@@ -550,11 +715,12 @@ export default function ProviderPage() {
       await load(page);
     } catch (err) {
       if (!mountedRef.current) return;
-      // Retain entered values inside the modal so the provider doesn't lose inputs
       setOfferError(
         providerError(
           err,
-          ar ? "تعذر إرسال العرض للإدارة" : "Could not submit offer to administration",
+          ar
+            ? "تعذر إرسال العرض للإدارة"
+            : "Could not submit offer to administration",
         ),
       );
     } finally {
@@ -569,131 +735,163 @@ export default function ProviderPage() {
     return (
       <main className={styles.pageContainer} dir={ar ? "rtl" : "ltr"}>
         <div className={styles.innerWrap}>
-          <div role="status" className={`${styles.alertBox} ${styles.alertBoxPending}`}>
+          <div
+            role="status"
+            className={`${styles.alertBox} ${styles.alertBoxPending}`}
+          >
             <Clock className="size-5 shrink-0 animate-pulse" />
-            <span>{ar ? "جارٍ التحقق من الصلاحيات والتحميل…" : "Checking access and loading…"}</span>
+            <span>
+              {ar
+                ? "جارٍ التحقق من الصلاحيات والتحميل…"
+                : "Checking access and loading…"}
+            </span>
           </div>
         </div>
       </main>
     );
   }
 
-  const minOfferValue = calculateMinOffer(profile);
-  const maxOfferValue = calculateMaxOffer(profile);
   const trackingContract = getTrackingNavigationContract();
+  const isIdentityVerified = Boolean(
+    profile?.identityVerified || user.nafathVerifiedAt,
+  );
+  const canEditApplication = !profile || activationState === "pending_review";
+  const showNafathBlock =
+    !!profile &&
+    activationState !== "rejected" &&
+    activationState !== "suspended" &&
+    activationState !== "active" &&
+    (activationState === "identity_required" || !isIdentityVerified);
+
+  const effectiveCommissionDisplay = (() => {
+    if (!profile) return null;
+    if (
+      typeof profile.effectiveCommissionPercent === "number" &&
+      Number.isFinite(profile.effectiveCommissionPercent)
+    ) {
+      return `${profile.effectiveCommissionPercent}%`;
+    }
+    if (profile.agreementType === "fixed") {
+      return `${profile.agreementValue ?? 0} ${ar ? "ريال" : "SAR"}`;
+    }
+    return `${profile.agreementValue ?? 0}%`;
+  })();
+
+  const hasMarketingDept =
+    isEffectivelyActive && hasDepartmentProviderAccess(profile, "marketing");
+  const hasLegalDept =
+    isEffectivelyActive && hasDepartmentProviderAccess(profile, "legal");
 
   return (
     <main className={styles.pageContainer} dir={ar ? "rtl" : "ltr"}>
       <div className={styles.innerWrap}>
-        {/* --- Top Navigation Bar --- */}
+        {/* Top Navigation Bar */}
         <header className={styles.topNav}>
           <Link href="/department-hub" className={styles.backBtn}>
-            {ar ? <ArrowRight className="size-4" /> : <ArrowLeft className="size-4" />}
-            <span>{ar ? "العودة إلى مركز الإدارات" : "Back to Department Hub"}</span>
+            {ar ? (
+              <ArrowRight className="size-4" />
+            ) : (
+              <ArrowLeft className="size-4" />
+            )}
+            <span>
+              {ar ? "العودة إلى مركز الإدارات" : "Back to Department Hub"}
+            </span>
           </Link>
           {refreshing && (
-            <div role="status" className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <div
+              role="status"
+              className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground"
+            >
               <RefreshCw className="size-3.5 animate-spin text-[var(--pr-gold)]" />
-              <span>{ar ? "جارٍ التحديث في الخلفية…" : "Refreshing in background…"}</span>
+              <span>
+                {ar ? "جارٍ التحديث في الخلفية…" : "Refreshing in background…"}
+              </span>
             </div>
           )}
         </header>
 
-        {/* --- Distinct Request Tracking Notice --- */}
-        <nav aria-label={ar ? "روابط المتابعة" : "Tracking links"} className={styles.trackingCallout}>
+        {/* Distinct Request Tracking Notice */}
+        <nav
+          aria-label={ar ? "روابط المتابعة" : "Tracking links"}
+          className={styles.trackingCallout}
+        >
           <p className={styles.trackingCalloutText}>
             <strong>{ar ? "تنبيه تنظيمي:" : "Organizational notice:"} </strong>
-            {ar ? trackingContract.explanationAr : trackingContract.explanationEn}
+            {ar
+              ? trackingContract.explanationAr
+              : trackingContract.explanationEn}
           </p>
           <div className={styles.trackingCalloutActions}>
-            <Link href={trackingContract.clientRequestsHref} className={styles.trackingLink}>
+            <Link
+              href={trackingContract.clientRequestsHref}
+              className={styles.trackingLink}
+            >
               <FileText className="size-4 shrink-0" />
-              <span>{ar ? trackingContract.clientRequestsLabelAr : trackingContract.clientRequestsLabelEn}</span>
+              <span>
+                {ar
+                  ? trackingContract.clientRequestsLabelAr
+                  : trackingContract.clientRequestsLabelEn}
+              </span>
             </Link>
-            <Link href={trackingContract.providerRequestsHref} className={styles.trackingLink}>
+            <Link
+              href={trackingContract.providerRequestsHref}
+              className={styles.trackingLink}
+            >
               <Briefcase className="size-4 shrink-0" />
-              <span>{ar ? trackingContract.providerRequestsLabelAr : trackingContract.providerRequestsLabelEn}</span>
+              <span>
+                {ar
+                  ? trackingContract.providerRequestsLabelAr
+                  : trackingContract.providerRequestsLabelEn}
+              </span>
             </Link>
           </div>
         </nav>
 
-        {/* --- Editorial Hero Header --- */}
+        {/* Hero Header */}
         <section className={styles.heroHeader}>
           <span className={styles.heroEyebrow}>
             <ShieldCheck className="size-3.5" />
             {ar ? "منصة مزودي الخدمات العقارية" : "Licensed Provider Portal"}
           </span>
           <h1 className={styles.heroTitle}>
-            {ar ? "بوابة اعتماد المزودين والفرص" : "Provider Onboarding & Opportunities"}
+            {ar
+              ? "بوابة اعتماد المزودين والفرص"
+              : "Provider Onboarding & Opportunities"}
           </h1>
           <p className={styles.heroSubtitle}>
             {ar
-              ? "منظومة متكاملة لربط مقدمي الخدمات العقارية والموثقين بطلبات العملاء المؤكدة وفق معايير الاعتماد والامتثال الرسمية."
-              : "An integrated portal connecting certified real estate providers and notaries with verified client requests under official compliance guidelines."}
+              ? "قدّم طلب الانضمام كمزود خدمات عامة أو ضمن إدارتي التسويق والقانونية. يكتمل التفعيل بعد مراجعة الإدارة وتوثيق نفاذ وسداد أي رسوم تفعيل مقررة."
+              : "Apply as a general service provider or within Marketing or Legal departments. Activation requires admin review, Nafath identity verification, and payment of any applicable activation fee."}
           </p>
         </section>
 
-        {/* --- Stage Hierarchy Ribbon --- */}
-        <div aria-label={ar ? "مراحل الاعتماد" : "Onboarding stages"} className={styles.stageRibbon}>
-          <div className={`${styles.stageItem} ${!profile ? styles.stageItemActive : ""}`}>
-            <span className={styles.stageNumber}>1</span>
-            <div className={styles.stageMeta}>
-              <span className={styles.stageTitle}>{ar ? "التسجيل والترخيص" : "Registration"}</span>
-              <span className={styles.stageDesc}>
-                {profile ? (ar ? "تم حفظ البيانات" : "Saved") : (ar ? "المرحلة الحالية" : "In Progress")}
-              </span>
-            </div>
-          </div>
-          <div
-            className={`${styles.stageItem} ${
-              profile?.status === "pending"
-                ? styles.stageItemActive
-                : ""
-            }`}
-          >
-            <span className={styles.stageNumber}>2</span>
-            <div className={styles.stageMeta}>
-              <span className={styles.stageTitle}>{ar ? "توثيق الهوية عبر نفاذ" : "Nafath identity"}</span>
-              <span className={styles.stageDesc}>
-                {profile?.status === "approved" || user?.nafathVerifiedAt
-                  ? ar
-                    ? "تم التوثيق"
-                    : "Verified"
-                  : profile
-                    ? providerStatus(profile.status, ar)
-                    : ar
-                      ? "بعد حفظ التسجيل"
-                      : "After registration"}
-              </span>
-            </div>
-          </div>
-          <div className={`${styles.stageItem} ${profile?.status === "approved" ? styles.stageItemActive : ""}`}>
-            <span className={styles.stageNumber}>3</span>
-            <div className={styles.stageMeta}>
-              <span className={styles.stageTitle}>{ar ? "الخدمات والفرص المتاحة" : "Services available"}</span>
-              <span className={styles.stageDesc}>
-                {profile?.status === "approved"
-                  ? ar
-                    ? "مفعل ومتاح"
-                    : "Active"
-                  : ar
-                    ? "يتطلب إكمال نفاذ"
-                    : "Requires Nafath"}
-              </span>
-            </div>
-          </div>
-        </div>
+        {/* 4-Stage Progression & Current Status Banner */}
+        <ProviderStatusBanner
+          profile={profile}
+          nafathVerifiedAt={user.nafathVerifiedAt}
+          ar={ar}
+          onRefresh={() => void load(page)}
+        />
 
-        {/* --- Global Messages & Feedback --- */}
+        {/* Global Error Feedback */}
         {error && (
-          <div role="alert" className={`${styles.alertBox} ${styles.alertBoxDanger}`}>
+          <div
+            role="alert"
+            className={`${styles.alertBox} ${styles.alertBoxDanger}`}
+          >
             <AlertCircle className="size-5 shrink-0" />
             <div className="flex-1">
-              <p className="font-semibold">{ar ? "حدث خطأ أثناء المعالجة:" : "An error occurred:"}</p>
+              <p className="font-semibold">
+                {ar ? "حدث خطأ أثناء المعالجة:" : "An error occurred:"}
+              </p>
               <p className="text-sm">{error}</p>
             </div>
             {!loading && (
-              <button type="button" onClick={() => void load()} className={styles.secondaryBtn}>
+              <button
+                type="button"
+                onClick={() => void load()}
+                className={styles.secondaryBtn}
+              >
                 <RefreshCw className="size-3.5" />
                 <span>{ar ? "إعادة المحاولة" : "Retry"}</span>
               </button>
@@ -702,431 +900,515 @@ export default function ProviderPage() {
         )}
 
         {loading && !profileReady && (
-          <div role="status" className={`${styles.alertBox} ${styles.alertBoxPending}`}>
+          <div
+            role="status"
+            className={`${styles.alertBox} ${styles.alertBoxPending}`}
+          >
             <Clock className="size-5 shrink-0 animate-spin text-[var(--pr-gold)]" />
-            <span>{ar ? "جارٍ قراءة بيانات الملف الشخصي والتراخيص…" : "Loading profile details and licenses…"}</span>
+            <span>
+              {ar
+                ? "جارٍ قراءة بيانات الملف الشخصي والتراخيص…"
+                : "Loading profile details and licenses…"}
+            </span>
           </div>
         )}
 
-        {/* --- Current Profile Status Banner --- */}
-        {profile && (
+        {/* Active Commercial Terms + Department Links */}
+        {isEffectivelyActive && profile && (
           <section
-            aria-label={ar ? "حالة الملف والترخيص" : "Profile and license status"}
-            className={`${styles.statusCard} ${
-              profile.status === "approved"
-                ? styles.statusCardApproved
-                : profile.status === "pending"
-                  ? styles.statusCardPending
-                  : profile.status === "rejected"
-                    ? styles.statusCardRejected
-                    : styles.statusCardSuspended
-            }`}
+            aria-label={
+              ar ? "اتفاقك المالي المعتمد" : "Approved financial agreement"
+            }
+            className="space-y-4"
           >
-            <div className={styles.statusHeader}>
-              <div className="flex items-center gap-2">
-                {profile.status === "approved" ? (
-                  <CheckCircle2 className="size-5 text-emerald-600 dark:text-emerald-400" />
-                ) : profile.status === "pending" ? (
-                  <Clock className="size-5 text-amber-600 dark:text-amber-400" />
-                ) : (
-                  <AlertCircle className="size-5 text-rose-600 dark:text-rose-400" />
-                )}
-                <h2 className="text-base font-bold text-[var(--pr-ink)]">
-                  {ar ? "حالة اعتماد ملف المزود:" : "Provider Status:"}
-                </h2>
-                <span
-                  className={`${styles.statusBadge} ${
-                    profile.status === "approved"
-                      ? styles.alertBoxSuccess
-                      : profile.status === "pending"
-                        ? styles.alertBoxPending
-                        : styles.alertBoxDanger
-                  }`}
-                >
-                  {providerStatus(profile.status, ar)}
-                </span>
-              </div>
-              {profile.licenseNumber && (
-                <span className="text-xs font-mono text-[var(--pr-muted)]">
-                  {ar ? "رقم الترخيص:" : "License #:"} {profile.licenseNumber}
-                </span>
-              )}
-            </div>
-
-            <div className={styles.statusDatesGrid}>
-              <div className={styles.dateBlock}>
-                <span className={styles.dateLabel}>{ar ? "تاريخ إصدار الترخيص" : "License Issue Date"}</span>
-                <span className={styles.dateValue}>
-                  {formatLicenseDate(profile.licenseIssueDate, ar)}
-                </span>
-              </div>
-              <div className={styles.dateBlock}>
-                <span className={styles.dateLabel}>{ar ? "تاريخ انتهاء الترخيص" : "License Expiry Date"}</span>
-                <span className={styles.dateValue}>
-                  {formatLicenseDate(profile.licenseExpiryDate, ar)}
-                </span>
-              </div>
-              {profile.licenseDocument && (
-                <div className={styles.dateBlock}>
-                  <span className={styles.dateLabel}>{ar ? "المستند المعتمد" : "Attached Document"}</span>
-                  <a
-                    href={profile.licenseDocument}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--pr-gold)] underline hover:text-[var(--pr-gold-deep)]"
-                  >
-                    <ExternalLink className="size-3.5" />
-                    <span>{ar ? "استعراض ملف الترخيص" : "View License File"}</span>
-                  </a>
-                </div>
-              )}
-            </div>
-
-            {licenseBlocked && (
-              <div role="alert" className={`${styles.alertBox} ${styles.alertBoxDanger}`}>
-                <AlertCircle className="size-5 shrink-0" />
-                <span>
+            <div className={styles.agreementGrid}>
+              <div className={styles.agreementItem}>
+                <span className={styles.agreementLabel}>
                   {ar
-                    ? "تواريخ الترخيص غير صالحة أو انتهت صلاحيته. يرجى التواصل مع الإدارة لتحديث الترخيص ومراجعته قبل تقديم عروض جديدة."
-                    : "License dates are invalid or the license has expired. Contact the administrator to update and review the license before submitting new offers."}
+                    ? "عمولة المنصة على كل عرض"
+                    : "Per-Proposal Platform Commission"}
+                </span>
+                <span className={styles.agreementValue}>
+                  {effectiveCommissionDisplay}
                 </span>
               </div>
-            )}
+              <div className={styles.agreementItem}>
+                <span className={styles.agreementLabel}>
+                  {ar
+                    ? "نطاق قيمة العروض المسموح"
+                    : "Authorized Offer Range"}
+                </span>
+                <span className={styles.agreementValue}>
+                  {profile.minOffer ?? 0} –{" "}
+                  {profile.maxOffer && profile.maxOffer > 0
+                    ? profile.maxOffer
+                    : ar
+                      ? "غير محدد"
+                      : "Unlimited"}{" "}
+                  {profile.maxOffer && profile.maxOffer > 0
+                    ? ar
+                      ? "ريال"
+                      : "SAR"
+                    : ""}
+                </span>
+              </div>
+              <div className={styles.agreementItem}>
+                <span className={styles.agreementLabel}>
+                  {ar ? "طرق التقديم المصرح بها" : "Approved Delivery Modes"}
+                </span>
+                <span className={styles.agreementValue}>
+                  {profile.deliveryModes
+                    ?.map((m) => deliveryLabel(m, ar))
+                    .join("، ") || (ar ? "غير محدد" : "None")}
+                </span>
+              </div>
+            </div>
 
-            {profile.reviewNote && (
-              <div className={styles.reviewNoteBlock}>
-                <p className="text-xs font-bold text-[var(--pr-muted)] mb-1">
-                  {ar ? "ملاحظات فريق المراجعة والتدقيق:" : "Reviewer Notes:"}
-                </p>
-                <p className="text-sm">{profile.reviewNote}</p>
+            {(hasMarketingDept || hasLegalDept) && (
+              <div
+                className={`${styles.statusCard} flex-col sm:flex-row sm:items-center sm:justify-between`}
+              >
+                <div className="space-y-1">
+                  <h2 className="text-base font-bold text-[var(--pr-ink)]">
+                    {ar
+                      ? "مساحة عمل القسم المخصصة لك"
+                      : "Your Department Provider Workspace"}
+                  </h2>
+                  <p className="text-sm text-[var(--pr-muted)]">
+                    {ar
+                      ? "تُدار فرص مزودي التسويق والقانونية في مساحات الأقسام المخصصة، منفصلة عن فرص الخدمات العامة."
+                      : "Marketing and legal provider opportunities are managed inside their dedicated department workspaces."}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {hasMarketingDept && (
+                    <Link
+                      href="/marketing/providers"
+                      className={styles.primaryBtn}
+                    >
+                      <ExternalLink className="size-4" />
+                      <span>
+                        {ar
+                          ? "الدخول لمساحة مزودي التسويق"
+                          : "Open Marketing Providers"}
+                      </span>
+                    </Link>
+                  )}
+                  {hasLegalDept && (
+                    <Link
+                      href="/services/legal/providers"
+                      className={styles.primaryBtn}
+                    >
+                      <ExternalLink className="size-4" />
+                      <span>
+                        {ar
+                          ? "الدخول لمساحة مزودي القانونية"
+                          : "Open Legal Providers"}
+                      </span>
+                    </Link>
+                  )}
+                </div>
               </div>
             )}
           </section>
         )}
 
-        {/* --- VIEW 1: APPROVED PROVIDER DASHBOARD (Marketplace & Opportunities) --- */}
-        {profile?.status === "approved" ? (
-          <>
-            {/* Financial Agreement Summary */}
-            <section
-              aria-label={ar ? "اتفاقك المالي المعتمد" : "Approved financial agreement"}
-              className={styles.agreementGrid}
-            >
-              <div className={styles.agreementItem}>
-                <span className={styles.agreementLabel}>{ar ? "حصة المنصة المعتمدة" : "Platform Share"}</span>
-                <span className={styles.agreementValue}>
-                  {profile.agreementValue ?? 0}
-                  {profile.agreementType === "percentage" ? "%" : ar ? " ريال" : " SAR"}
-                </span>
+        {/* General Opportunities Marketplace (Only when effectively active & general access) */}
+        {showGeneralOpportunities && (
+          <section
+            aria-label={ar ? "فرص الطلبات المتاحة" : "Available opportunities"}
+            className="space-y-4"
+          >
+            <div className={styles.sectionHeader}>
+              <div>
+                <h2 className={styles.sectionTitle}>
+                  {ar
+                    ? "طلبات الخدمات العامة المتاحة"
+                    : "Available General Service Requests"}
+                </h2>
+                <p className="text-xs text-[var(--pr-muted)] mt-0.5">
+                  {ar
+                    ? "يمكنك استعراض طلبات الخدمات العامة. تقديم العروض متاح فقط للخدمات المعتمدة في ملفك."
+                    : "Browse general service requests. Submitting offers is enabled only for your approved service grants."}
+                </p>
               </div>
-              <div className={styles.agreementItem}>
-                <span className={styles.agreementLabel}>{ar ? "نطاق قيمة العروض المسموح" : "Authorized Offer Range"}</span>
-                <span className={styles.agreementValue}>
-                  {profile.minOffer ?? 0} – {profile.maxOffer ?? 0} {ar ? "ريال" : "SAR"}
+              {total > 0 && (
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--pr-surface-subtle)] border border-[var(--pr-border)]">
+                  {ar
+                    ? `إجمالي الفرص: ${total}`
+                    : `Total opportunities: ${total}`}
                 </span>
-              </div>
-              <div className={styles.agreementItem}>
-                <span className={styles.agreementLabel}>{ar ? "طرق التقديم المصرح بها" : "Approved Delivery Modes"}</span>
-                <span className={styles.agreementValue}>
-                  {profile.deliveryModes?.map((m) => deliveryLabel(m, ar)).join("، ") || (ar ? "غير محدد" : "None")}
-                </span>
-              </div>
-            </section>
+              )}
+            </div>
 
-            {/* Opportunities Marketplace */}
-            <section aria-label={ar ? "فرص الطلبات المتاحة" : "Available opportunities"} className="space-y-4">
-              <div className={styles.sectionHeader}>
-                <div>
-                  <h2 className={styles.sectionTitle}>{ar ? "الطلبات المتاحة لتقديم العروض" : "Available Requests"}</h2>
-                  <p className="text-xs text-[var(--pr-muted)] mt-0.5">
+            <ServiceCategoryBrowser
+              excludeDepartmentCategories
+              value={serviceSelection}
+              onChange={(value) => {
+                ++loadRevision.current;
+                setOpportunities([]);
+                setTotal(0);
+                setOpportunitiesLoading(true);
+                setOpportunityError("");
+                setServiceSelection(value);
+                setPage(1);
+                setDisplayedPage(1);
+              }}
+              grants={profile?.categories}
+              serviceGrants={profile?.services}
+            />
+
+            {loading || opportunitiesLoading ? (
+              <div
+                role="status"
+                className={`${styles.alertBox} ${styles.alertBoxPending}`}
+              >
+                <RefreshCw className="size-4 animate-spin text-[var(--pr-gold)]" />
+                <span>
+                  {ar
+                    ? "جارٍ جلب وتحديث الفرص المتاحة…"
+                    : "Loading available requests…"}
+                </span>
+              </div>
+            ) : opportunityError ? (
+              <div
+                role="alert"
+                className={`${styles.alertBox} ${styles.alertBoxDanger}`}
+              >
+                <AlertCircle className="size-5 shrink-0" />
+                <div className="flex-1">
+                  <p className="font-semibold">
                     {ar
-                      ? "الفرص تظهر بحسب نطاق مدينتك والأقسام المعتمدة في ملفك."
-                      : "Requests filtered by your approved categories and registered city."}
+                      ? "تعذر تحميل الفرص:"
+                      : "Could not load requests:"}
                   </p>
+                  <p className="text-sm">{opportunityError}</p>
                 </div>
-                {total > 0 && (
-                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--pr-surface-subtle)] border border-[var(--pr-border)]">
-                    {ar ? `إجمالي الفرص: ${total}` : `Total opportunities: ${total}`}
-                  </span>
-                )}
+                <button
+                  type="button"
+                  onClick={() => void load(page)}
+                  className={styles.secondaryBtn}
+                >
+                  <RefreshCw className="size-3.5" />
+                  <span>{ar ? "إعادة المحاولة" : "Retry"}</span>
+                </button>
               </div>
+            ) : !opportunities.length ? (
+              <div className={`${styles.alertBox} ${styles.alertBoxPending}`}>
+                <FileText className="size-5 shrink-0 text-[var(--pr-gold)]" />
+                <span>
+                  {ar
+                    ? "لا توجد طلبات خدمات عامة مطابقة لاختيارك حالياً."
+                    : "No matching general service requests found right now."}
+                </span>
+              </div>
+            ) : (
+              <div className={styles.opportunitiesGrid}>
+                {opportunities.map((item) => (
+                  <ProviderOpportunityCard
+                    key={item.id}
+                    item={item}
+                    profile={profile}
+                    licenseBlocked={licenseBlocked}
+                    isPageLoading={loading || refreshing || opportunitiesLoading}
+                    isBusy={busy}
+                    ar={ar}
+                    onSelect={(opp) => {
+                      setSelected(opp);
+                      setAmount("");
+                      setOfferNote("");
+                      setOfferError("");
+                      const modes = opp.availableDeliveryModes ??
+                        profile?.deliveryModes ?? ["online"];
+                      setMode(modes[0] || "online");
+                    }}
+                  />
+                ))}
+              </div>
+            )}
 
-              {/* Service Category Browser Filter */}
-              <ServiceCategoryBrowser
-                value={serviceSelection}
-                onChange={(value) => {
-                  ++loadRevision.current;
-                  setOpportunities([]);
-                  setTotal(0);
-                  setOpportunitiesLoading(true);
-                  setOpportunityError("");
-                  setServiceSelection(value);
-                  setPage(1);
-                  setDisplayedPage(1);
-                }}
-                grants={profile.categories}
-              />
+            {total > 30 && (
+              <nav
+                aria-label={ar ? "تنقل الصفحات" : "Pagination"}
+                className={styles.paginationBar}
+              >
+                <button
+                  type="button"
+                  disabled={
+                    displayedPage <= 1 ||
+                    loading ||
+                    refreshing ||
+                    opportunitiesLoading
+                  }
+                  onClick={() => setPage(displayedPage - 1)}
+                  className={styles.secondaryBtn}
+                >
+                  {ar ? "السابق" : "Previous"}
+                </button>
+                <span className={styles.pageIndicator}>
+                  {displayedPage} / {Math.ceil(total / 30)}
+                </span>
+                <button
+                  type="button"
+                  disabled={
+                    displayedPage * 30 >= total ||
+                    loading ||
+                    refreshing ||
+                    opportunitiesLoading
+                  }
+                  onClick={() => setPage(displayedPage + 1)}
+                  className={styles.secondaryBtn}
+                >
+                  {ar ? "التالي" : "Next"}
+                </button>
+              </nav>
+            )}
+          </section>
+        )}
 
-              {/* Opportunities List */}
-              {loading || opportunitiesLoading ? (
-                <div role="status" className={`${styles.alertBox} ${styles.alertBoxPending}`}>
-                  <RefreshCw className="size-4 animate-spin text-[var(--pr-gold)]" />
-                  <span>{ar ? "جارٍ جلب وتحديث الفرص المتاحة…" : "Loading available requests…"}</span>
-                </div>
-              ) : opportunityError ? (
-                <div role="alert" className={`${styles.alertBox} ${styles.alertBoxDanger}`}>
-                  <AlertCircle className="size-5 shrink-0" />
-                  <div className="flex-1">
-                    <p className="font-semibold">{ar ? "تعذر تحميل الفرص:" : "Could not load requests:"}</p>
-                    <p className="text-sm">{opportunityError}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void load(page)}
-                    className={styles.secondaryBtn}
-                  >
-                    <RefreshCw className="size-3.5" />
-                    <span>{ar ? "إعادة المحاولة" : "Retry"}</span>
-                  </button>
-                </div>
-              ) : !opportunities.length ? (
-                <div className={`${styles.alertBox} ${styles.alertBoxPending}`}>
-                  <FileText className="size-5 shrink-0 text-[var(--pr-gold)]" />
-                  <span>
-                    {ar
-                      ? "لا توجد طلبات مطابقة لاختيارك وصلاحياتك ومدينتك حالياً. يمكنك تغيير تصفية الأقسام أو العودة لاحقاً."
-                      : "No matching requests for your grants, city, and filter selection. Try adjusting the category filter or check back later."}
-                  </span>
-                </div>
-              ) : (
-                <div className={styles.opportunitiesGrid}>
-                  {opportunities.map((item) => {
-                    const hasSubmitted = !!item.ownOffer;
-                    const canOffer = isOpportunityActionable({
-                      item,
-                      profile,
-                      licenseBlocked,
-                      isPageLoading: loading || refreshing || opportunitiesLoading,
-                      isBusy: busy,
-                    });
+        {/* Nafath Verification Section (when applicable and not active/rejected/suspended) */}
+        {!loading && profileReady && showNafathBlock && (
+          <section
+            aria-label={
+              ar ? "توثيق الهوية عبر نفاذ" : "Nafath Identity Verification"
+            }
+            className={styles.nafathCard}
+          >
+            <div className={styles.formSectionHeader}>
+              <h2 className={styles.formSectionTitle}>
+                {ar
+                  ? "توثيق الهوية عبر نفاذ"
+                  : "Nafath Identity Verification"}
+              </h2>
+              <p className={styles.formSectionSubtitle}>
+                {ar
+                  ? "أكمل التحقق عبر نفاذ الوطني. يكتمل التفعيل بعد موافقة الإدارة والتحقق من الهوية وسداد أي رسوم تفعيل مقررة."
+                  : "Complete Nafath verification. Account activation requires admin approval, verified identity, and settlement of any activation invoice."}
+              </p>
+            </div>
 
-                    return (
-                      <article
-                        key={item.id}
-                        className={`${styles.opportunityCard} ${hasSubmitted ? styles.opportunityCardSubmitted : ""}`}
-                      >
-                        <div className={styles.oppMeta}>
-                          <h3 className={styles.oppTitle}>{item.serviceType}</h3>
-                          <p className={styles.oppLocation}>
-                            {item.city}
-                            {item.district ? ` · ${item.district}` : ""}
-                            {item.quantity > 1 ? ` · ${ar ? `الكمية: ${item.quantity}` : `Qty: ${item.quantity}`}` : ""}
-                          </p>
-                          {item.ownOffer && (
-                            <p className={styles.oppSubmittedInfo}>
-                              {ar ? "عرضك الحالي:" : "Your submitted offer:"} {item.ownOffer.amount} {ar ? "ريال" : "SAR"} ·{" "}
-                              {deliveryLabel(item.ownOffer.deliveryMode, ar)}
-                            </p>
-                          )}
-                        </div>
+            <NafathVerification
+              userId={user.id}
+              verifiedAt={user.nafathVerifiedAt}
+              onVerified={(updatedUser) => {
+                updateUser(updatedUser);
+                void load();
+              }}
+            />
 
-                        <button
-                          type="button"
-                          disabled={!canOffer}
-                          onClick={() => {
-                            setSelected(item);
-                            setAmount("");
-                            setOfferNote("");
-                            setOfferError("");
-                            const modes = item.availableDeliveryModes ?? profile.deliveryModes ?? ["online"];
-                            setMode(modes[0] || "online");
-                          }}
-                          className={hasSubmitted ? styles.secondaryBtn : styles.primaryBtn}
-                        >
-                          {hasSubmitted
-                            ? ar
-                              ? "تم تقديم العرض"
-                              : "Offer submitted"
-                            : ar
-                              ? "تقديم عرض سعر"
-                              : "Submit offer"}
-                        </button>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
+            {isIdentityVerified && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <span className="text-xs text-[var(--pr-muted)]">
+                  {ar
+                    ? "تم توثيق هويتك عبر نفاذ بنجاح. حدّث الحالة لعرض التحديث."
+                    : "Your identity is verified via Nafath. Refresh status to update."}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void load()}
+                  className={styles.secondaryBtn}
+                >
+                  <RefreshCw className="size-3.5" />
+                  <span>{ar ? "تحديث الحالة" : "Refresh status"}</span>
+                </button>
+              </div>
+            )}
+          </section>
+        )}
 
-              {/* Pagination */}
-              {total > 30 && (
-                <nav aria-label={ar ? "تنقل الصفحات" : "Pagination"} className={styles.paginationBar}>
-                  <button
-                    type="button"
-                    disabled={displayedPage <= 1 || loading || refreshing || opportunitiesLoading}
-                    onClick={() => setPage(displayedPage - 1)}
-                    className={styles.secondaryBtn}
-                  >
-                    {ar ? "السابق" : "Previous"}
-                  </button>
-                  <span className={styles.pageIndicator}>
-                    {displayedPage} / {Math.ceil(total / 30)}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={displayedPage * 30 >= total || loading || refreshing || opportunitiesLoading}
-                    onClick={() => setPage(displayedPage + 1)}
-                    className={styles.secondaryBtn}
-                  >
-                    {ar ? "التالي" : "Next"}
-                  </button>
-                </nav>
-              )}
-            </section>
-          </>
-        ) : (
-          /* --- VIEW 2: ONBOARDING & REGISTRATION FORM (When not yet approved) --- */
-          !loading &&
-          profileReady && (
-            <>
-              {/* Invitation status for fresh registrations */}
-              {!profile && inviteState === "checking" && (
-                <div role="status" className={`${styles.alertBox} ${styles.alertBoxPending}`}>
-                  <Clock className="size-5 shrink-0 animate-spin text-[var(--pr-gold)]" />
-                  <span>{ar ? "جارٍ التحقق من صلاحية رابط الدعوة…" : "Validating invitation link…"}</span>
-                </div>
-              )}
+        {/* Onboarding / Registration Form (new applicant or pending_review update) */}
+        {!loading && profileReady && !isEffectivelyActive && canEditApplication && (
+          <>
+            {!profile && inviteState === "checking" && (
+              <div
+                role="status"
+                className={`${styles.alertBox} ${styles.alertBoxPending}`}
+              >
+                <Clock className="size-5 shrink-0 animate-spin text-[var(--pr-gold)]" />
+                <span>
+                  {ar
+                    ? "جارٍ التحقق من صلاحية رابط الدعوة…"
+                    : "Validating invitation link…"}
+                </span>
+              </div>
+            )}
 
-              {!profile && (inviteState === "missing" || inviteState === "invalid") && (
-                <div role="alert" className={`${styles.alertBox} ${styles.alertBoxDanger}`}>
-                  <AlertCircle className="size-5 shrink-0" />
-                  <div className="flex-1">
+            {!profile && inviteState === "invalid" && (
+              <div
+                role="alert"
+                className={`${styles.alertBox} ${styles.alertBoxDanger} flex-wrap items-center justify-between`}
+              >
+                <div className="flex items-start gap-3 flex-1 min-w-[240px]">
+                  <AlertCircle className="size-5 shrink-0 mt-0.5" />
+                  <div>
                     <p className="font-semibold">
-                      {inviteState === "missing"
-                        ? ar ? "رابط الدعوة مطلوب للتسجيل" : "Invitation Required"
-                        : ar ? "رابط الدعوة غير صالح أو منتهي" : "Invalid or Expired Invitation"}
+                      {ar
+                        ? "رابط الدعوة غير صالح أو منتهي"
+                        : "Invalid or Expired Invitation"}
                     </p>
                     <p className="text-sm mt-0.5">{inviteError}</p>
                   </div>
                 </div>
-              )}
-
-              {!profile && inviteState === "valid" && (
-                <div role="status" className={`${styles.alertBox} ${styles.alertBoxSuccess}`}>
-                  <CheckCircle2 className="size-5 shrink-0" />
-                  <div className="flex-1">
-                    <p className="font-semibold">
-                      {ar ? "رابط الدعوة صالح" : "Valid Invitation Link"}
-                    </p>
-                    <p className="text-sm mt-0.5">
-                      {ar
-                        ? "احفظ بيانات التسجيل أولاً ثم أكمل توثيق الهوية عبر نفاذ لتفعيل خدماتك مباشرة."
-                        : "Save your registration application first, then complete Nafath identity verification to activate your services."}
-                      {inviteExpiresAt ? ` (${ar ? "ينتهي:" : "Expires:"} ${new Date(inviteExpiresAt).toLocaleString(ar ? "ar-SA" : "en-US")})` : ""}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Embedded Nafath Verification after application is saved */}
-              {profile && profile.status === "pending" && (
-                <section
-                  aria-label={ar ? "توثيق الهوية عبر نفاذ" : "Nafath Identity Verification"}
-                  className={styles.nafathCard}
+                <button
+                  type="button"
+                  onClick={startPublicApplication}
+                  className={styles.secondaryBtn}
                 >
-                  <div className={styles.formSectionHeader}>
-                    <h2 className={styles.formSectionTitle}>
-                      {ar ? "الخطوة الثانية: توثيق الهوية عبر نفاذ" : "Step 2: Complete Nafath Identity Verification"}
-                    </h2>
-                    <p className={styles.formSectionSubtitle}>
-                      {ar
-                        ? "تم حفظ طلبك بنجاح. أكمل التحقق عبر نفاذ الوطني لتفعيل حسابك والوصول إلى الفرص المتاحة."
-                        : "Your application is saved. Complete Nafath identity verification to activate your account and access available opportunities."}
-                    </p>
-                  </div>
+                  {ar
+                    ? "التقديم بدون دعوة (طلب عام)"
+                    : "Apply without an invitation"}
+                </button>
+              </div>
+            )}
 
-                  <NafathVerification
-                    userId={user.id}
-                    verifiedAt={user.nafathVerifiedAt}
-                    onVerified={(updatedUser) => {
-                      updateUser(updatedUser);
-                      void load();
-                    }}
-                  />
-
-                  {user.nafathVerifiedAt && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                      <span className="text-xs text-[var(--pr-muted)]">
-                        {ar
-                          ? "تم توثيق هويتك عبر نفاذ. حدّث الصفحة إذا لم يتم تفعيل الخدمات بعد."
-                          : "Your identity is verified via Nafath. Refresh if services are not active yet."}
-                      </span>
-                      <button type="button" onClick={() => void load()} className={styles.secondaryBtn}>
-                        <RefreshCw className="size-3.5" />
-                        <span>{ar ? "تحديث الحالة" : "Refresh status"}</span>
-                      </button>
-                    </div>
-                  )}
-                </section>
-              )}
-
-              <form onSubmit={apply} className={styles.formContainer}>
-                <div className={styles.formSectionHeader}>
-                  <h2 className={styles.formSectionTitle}>
-                    {profile
-                      ? ar
-                        ? "تعديل واستكمال بيانات التسجيل"
-                        : "Update Registration & Credentials"
-                      : ar
-                        ? "طلب التسجيل كمزود خدمة"
-                        : "New Provider Registration Application"}
-                  </h2>
-                  <p className={styles.formSectionSubtitle}>
+            {!profile && inviteState === "public" && (
+              <div
+                role="status"
+                className={`${styles.alertBox} ${styles.alertBoxPending}`}
+              >
+                <FileText className="size-5 shrink-0" />
+                <div>
+                  <p className="font-semibold">
+                    {ar ? "تقديم طلب انضمام عام" : "Public Provider Application"}
+                  </p>
+                  <p className="text-sm mt-0.5">
                     {ar
-                      ? "يرجى تعبئة كافة الحقول المطلوبة ورفع وثائق الترخيص. تبقى التعديلات والمستندات المرفوعة محفوظة أثناء تغيير اللغة وإعادة المحاولة والتحديث."
-                      : "Complete all required fields and upload license documents. Form inputs and attached documents remain preserved during language toggles, retries, and background refreshes."}
+                      ? "يمكنك تعبئة بياناتك وإرسال طلب الانضمام مباشرة. ستراجع الإدارة الطلب وتحدد الصلاحيات ورسوم التفعيل إن وجدت."
+                      : "Complete your profile to submit a public application. Administration will review your application, assign permitted services, and configure activation terms."}
                   </p>
                 </div>
+              </div>
+            )}
 
-              {/* Stage 1: Requested Categories & Provider Kind */}
+            {!profile && inviteState === "valid" && (
+              <div
+                role="status"
+                className={`${styles.alertBox} ${styles.alertBoxSuccess}`}
+              >
+                <CheckCircle2 className="size-5 shrink-0" />
+                <div className="flex-1">
+                  <p className="font-semibold">
+                    {ar ? "رابط الدعوة صالح" : "Valid Invitation Link"}
+                  </p>
+                  <p className="text-sm mt-0.5">
+                    {ar
+                      ? "تم تحميل المسار والخدمات المقترحة من الدعوة. أكمل بياناتك وأرسل الطلب لمراجعة الإدارة وتوثيق نفاذ."
+                      : "Invitation defaults have been prefilled. Complete your profile and submit for admin review and Nafath verification."}
+                    {inviteDestination
+                      ? ` · ${ar ? "الوجهة المقترحة:" : "Destination:"} ${providerDestinationLabel(inviteDestination, ar)}`
+                      : ""}
+                    {inviteExpiresAt
+                      ? ` (${ar ? "ينتهي:" : "Expires:"} ${new Date(inviteExpiresAt).toLocaleString(ar ? "ar-SA" : "en-US")})`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={apply} className={styles.formContainer}>
+              <div className={styles.formSectionHeader}>
+                <h2 className={styles.formSectionTitle}>
+                  {profile
+                    ? ar
+                      ? "تعديل واستكمال بيانات الطلب"
+                      : "Update Application & Credentials"
+                    : ar
+                      ? "طلب التسجيل كمزود خدمة"
+                      : "Provider Registration Application"}
+                </h2>
+                <p className={styles.formSectionSubtitle}>
+                  {ar
+                    ? "اختر الوجهة المناسبة لنشاطك وأكمل البيانات والوثائق المطلوبة."
+                    : "Choose your destination track and complete the required credentials and documents."}
+                </p>
+              </div>
+
+              {/* Section 1: Destination, Kind & Service Grants */}
               <div className={styles.formSection}>
                 <div className={styles.formSectionHeader}>
                   <h3 className={styles.formSectionTitle}>
-                    {ar ? "1. تصنيف النشاط والأقسام المطلوبة" : "1. Provider Kind & Requested Categories"}
-                  </h3>
-                  <p className={styles.formSectionSubtitle}>
                     {ar
-                      ? "حدد الأقسام التي تقدم خدماتك فيها وفق تراخيصك المهنية."
-                      : "Select the categories where you are licensed to provide services."}
-                  </p>
+                      ? "1. مسار العمل والخدمات المطلوبة"
+                      : "1. Destination Track & Services"}
+                  </h3>
                 </div>
 
                 <div className={styles.formGrid}>
                   <label className={styles.fieldLabel}>
                     <span className={styles.fieldLabelSpan}>
-                      <span>{ar ? "نوع المزود" : "Provider Kind"}</span>
+                      <span>
+                        {ar ? "مسار الانضمام / القسم" : "Provider Destination"}
+                      </span>
                       <span className="text-xs text-rose-500">*</span>
                     </span>
                     <select
                       className={styles.fieldSelect}
-                      value={kind}
+                      value={destination}
+                      disabled={!!profile}
                       onChange={(e) => {
-                        markDirty("kind");
-                        setKind(e.target.value as "general" | "notary");
+                        const nextDest = e.target.value as ProviderDestination;
+                        markDirty("destination");
+                        setDestination(nextDest);
+                        if (nextDest !== "legal") {
+                          markDirty("kind");
+                          setKind("general");
+                        }
+                        if (nextDest !== "services") {
+                          markDirty("requestedServices");
+                          setRequestedServices([]);
+                          markDirty("specializationId");
+                          setSpecializationId("");
+                        }
                       }}
                     >
-                      <option value="general">{ar ? "مزود خدمات عقارية" : "General Service Provider"}</option>
-                      <option value="notary">{ar ? "موثق معتمد" : "Licensed Notary"}</option>
+                      <option value="services">
+                        {providerDestinationLabel("services", ar)}
+                      </option>
+                      <option value="marketing">
+                        {providerDestinationLabel("marketing", ar)}
+                      </option>
+                      <option value="legal">
+                        {providerDestinationLabel("legal", ar)}
+                      </option>
                     </select>
                   </label>
 
-                  {kind === "general" &&
-                    (specializations.some((item) => item.enabled) || !!profile?.specializationId) && (
+                  {destination === "legal" && (
+                    <label className={styles.fieldLabel}>
+                      <span className={styles.fieldLabelSpan}>
+                        <span>{ar ? "الصفة القانونية" : "Legal Role"}</span>
+                        <span className="text-xs text-rose-500">*</span>
+                      </span>
+                      <select
+                        className={styles.fieldSelect}
+                        value={kind}
+                        disabled={!!profile}
+                        onChange={(e) => {
+                          markDirty("kind");
+                          setKind(e.target.value as "general" | "notary");
+                        }}
+                      >
+                        <option value="general">
+                          {ar ? "محامي / مستشار قانوني" : "Lawyer / Legal Advisor"}
+                        </option>
+                        <option value="notary">
+                          {ar ? "موثق معتمد" : "Licensed Notary"}
+                        </option>
+                      </select>
+                    </label>
+                  )}
+
+                  {destination === "services" &&
+                    (specializations.some((item) => item.enabled) ||
+                      !!profile?.specializationId) && (
                       <label className={styles.fieldLabel}>
                         <span className={styles.fieldLabelSpan}>
-                          <span>{ar ? "تخصص المزود المعتمد" : "Specialization"}</span>
+                          <span>
+                            {ar ? "تخصص المزود المعتمد" : "Specialization"}
+                          </span>
                         </span>
                         <select
-                          disabled={!categories.length}
+                          disabled={!selectedCategoriesForFields.length}
                           value={specializationId}
                           onChange={(e) => {
                             markDirty("specializationId");
@@ -1134,18 +1416,30 @@ export default function ProviderPage() {
                           }}
                           className={styles.fieldSelect}
                         >
-                          <option value="">{ar ? "مزود خدمات عام" : "General service provider"}</option>
+                          <option value="">
+                            {ar
+                              ? "مزود خدمات عام"
+                              : "General service provider"}
+                          </option>
                           {profile?.specializationId &&
                             !specializations.some(
-                              (item) => item.id === profile.specializationId && item.enabled,
+                              (item) =>
+                                item.id === profile.specializationId &&
+                                item.enabled,
                             ) && (
                               <option value={profile.specializationId}>
-                                {profile.specializationTitle || profile.specializationId} —{" "}
-                                {ar ? "تخصص سابق" : "Previous specialization"}
+                                {profile.specializationTitle ||
+                                  profile.specializationId}{" "}
+                                — {ar ? "تخصص سابق" : "Previous specialization"}
                               </option>
                             )}
                           {specializations
-                            .filter((item) => matchesSpecialization(item, categories))
+                            .filter((item) =>
+                              matchesSpecialization(
+                                item,
+                                selectedCategoriesForFields,
+                              ),
+                            )
                             .map((item) => (
                               <option key={item.id} value={item.id}>
                                 {item.title}
@@ -1156,34 +1450,60 @@ export default function ProviderPage() {
                     )}
                 </div>
 
-                {/* Categories Selection Tree */}
-                <fieldset className="space-y-2 border-0 p-0 m-0">
-                  <legend className="text-sm font-semibold text-[var(--pr-ink)] mb-2">
-                    {ar ? "الأقسام المحددة للترخيص" : "Requested Service Categories"} *
-                  </legend>
-                  <ServiceCategoryTree
-                    selected={categories}
-                    onChange={(next) => {
-                      markDirty("categories");
-                      setCategories(next);
-                      setSpecializationId("");
-                    }}
-                  />
-                </fieldset>
+                {destination === "services" ? (
+                  <fieldset className="space-y-2 border-0 p-0 m-0">
+                    <legend className="text-sm font-semibold text-[var(--pr-ink)] mb-2">
+                      {ar
+                        ? "الخدمات المطلوب تقديمها (اختر خدمة واحدة أو أكثر)"
+                        : "Requested General Services (select one or more)"}{" "}
+                      *
+                    </legend>
+                    <ServiceGrantPicker
+                      excludeDepartmentCategories
+                      selected={requestedServices}
+                      onChange={(nextGrants) => {
+                        markDirty("requestedServices");
+                        setRequestedServices(nextGrants);
+                        setSpecializationId("");
+                      }}
+                    />
+                  </fieldset>
+                ) : (
+                  <div className={`${styles.alertBox} ${styles.alertBoxPending}`}>
+                    <Briefcase className="size-5 shrink-0" />
+                    <p className="text-sm">
+                      {destination === "marketing"
+                        ? ar
+                          ? "تم اختيار مسار التسويق العقاري. لا يلزم اختيار خدمات عامة؛ ستعمل بعد الاعتماد ضمن مساحة مزودي التسويق."
+                          : "Marketing department selected. No general service selection is required; upon activation you will work in the Marketing Providers workspace."
+                        : kind === "notary"
+                          ? ar
+                            ? "تم اختيار مسار التوثيق تحت الإدارة القانونية. يرجى إرفاق رقم ومستند ترخيص التوثيق؛ ستعمل بعد الاعتماد ضمن مساحة مزودي القسم القانوني."
+                            : "Licensed Notary under Legal selected. Please provide your notary license number and document; upon activation you will work in the Legal Providers workspace."
+                          : ar
+                            ? "تم اختيار مسار الخدمات القانونية. لا يلزم اختيار خدمات عامة؛ ستعمل بعد الاعتماد ضمن مساحة مزودي القسم القانوني."
+                            : "Legal department selected. No general service selection is required; upon activation you will work in the Legal Providers workspace."}
+                    </p>
+                  </div>
+                )}
               </div>
 
-              {/* Stage 2: Location & Delivery Modes */}
+              {/* Section 2: Location & Delivery Modes */}
               <div className={styles.formSection}>
                 <div className={styles.formSectionHeader}>
                   <h3 className={styles.formSectionTitle}>
-                    {ar ? "2. النطاق الجغرافي وطرق تقديم الخدمة" : "2. Geographic Scope & Delivery Modes"}
+                    {ar
+                      ? "2. النطاق الجغرافي وطرق تقديم الخدمة"
+                      : "2. Geographic Scope & Delivery Modes"}
                   </h3>
                 </div>
 
                 <div className={styles.formGrid}>
                   <label className={styles.fieldLabel}>
                     <span className={styles.fieldLabelSpan}>
-                      <span>{ar ? "المدينة الرئيسية للعمل" : "Operating City"}</span>
+                      <span>
+                        {ar ? "المدينة الرئيسية للعمل" : "Operating City"}
+                      </span>
                       <span className="text-xs text-rose-500">*</span>
                     </span>
                     <input
@@ -1202,54 +1522,71 @@ export default function ProviderPage() {
 
                   <div className={styles.fieldLabel}>
                     <span className={styles.fieldLabelSpan}>
-                      <span>{ar ? "طرق التنفيذ المتاحة" : "Available Delivery Modes"}</span>
+                      <span>
+                        {ar
+                          ? "طرق التنفيذ المتاحة"
+                          : "Available Delivery Modes"}
+                      </span>
                       <span className="text-xs text-rose-500">*</span>
                     </span>
                     <div className={styles.checkboxGroup}>
-                      {(["online", "in_person"] as const).map((deliveryMode) => (
-                        <label key={deliveryMode} className={styles.checkboxLabel}>
-                          <input
-                            type="checkbox"
-                            checked={deliveryModes.includes(deliveryMode)}
-                            onChange={() => {
-                              markDirty("deliveryModes");
-                              setDeliveryModes((current) =>
-                                current.includes(deliveryMode)
-                                  ? current.filter((item) => item !== deliveryMode)
-                                  : [...current, deliveryMode],
-                              );
-                            }}
-                            className={styles.checkboxInput}
-                          />
-                          <span>{deliveryLabel(deliveryMode, ar)}</span>
-                        </label>
-                      ))}
+                      {(["online", "in_person"] as const).map(
+                        (deliveryMode) => (
+                          <label
+                            key={deliveryMode}
+                            className={styles.checkboxLabel}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={deliveryModes.includes(deliveryMode)}
+                              onChange={() => {
+                                markDirty("deliveryModes");
+                                setDeliveryModes((current) =>
+                                  current.includes(deliveryMode)
+                                    ? current.filter(
+                                        (item) => item !== deliveryMode,
+                                      )
+                                    : [...current, deliveryMode],
+                                );
+                              }}
+                              className={styles.checkboxInput}
+                            />
+                            <span>{deliveryLabel(deliveryMode, ar)}</span>
+                          </label>
+                        ),
+                      )}
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Stage 3: License & Verification Documents */}
+              {/* Section 3: License & Documents */}
               <div className={styles.formSection}>
                 <div className={styles.formSectionHeader}>
                   <h3 className={styles.formSectionTitle}>
-                    {ar ? "3. بيانات الترخيص والمستندات الثبوتية" : "3. License Credentials & Documents"}
+                    {ar
+                      ? "3. بيانات الترخيص والمستندات الثبوتية"
+                      : "3. License Credentials & Documents"}
                   </h3>
                   <p className={styles.formSectionSubtitle}>
                     {ar
-                      ? "أدخل التواريخ الميلادية المطابقة للترخيص الرسمي. التواريخ الهجرية للعرض الإرشادي فقط."
-                      : "Enter Gregorian dates matching official license. Hijri dates are for reference only."}
+                      ? "أدخل التواريخ الميلادية المطابقة للترخيص الرسمي."
+                      : "Enter Gregorian dates matching official license."}
                   </p>
                 </div>
 
                 <div className={styles.formGrid}>
                   <label className={styles.fieldLabel}>
                     <span className={styles.fieldLabelSpan}>
-                      <span>{ar ? "رقم الترخيص المهني" : "License Number"}</span>
-                      {kind === "notary" && <span className="text-xs text-rose-500">*</span>}
+                      <span>
+                        {ar ? "رقم الترخيص المهني" : "License Number"}
+                      </span>
+                      {destination === "legal" && kind === "notary" && (
+                        <span className="text-xs text-rose-500">*</span>
+                      )}
                     </span>
                     <input
-                      required={kind === "notary"}
+                      required={destination === "legal" && kind === "notary"}
                       type="text"
                       maxLength={100}
                       className={styles.fieldInput}
@@ -1258,14 +1595,21 @@ export default function ProviderPage() {
                         markDirty("licenseNumber");
                         setLicenseNumber(e.target.value);
                       }}
-                      placeholder={ar ? "رقم رخصة العمل أو التوثيق" : "Official license number"}
+                      placeholder={
+                        ar
+                          ? "رقم رخصة العمل أو المحاماة أو التوثيق"
+                          : "Official license number"
+                      }
                     />
                   </label>
 
-                  {/* License Issue Date */}
                   <label className={styles.fieldLabel}>
                     <span className={styles.fieldLabelSpan}>
-                      <span>{ar ? "تاريخ إصدار الترخيص (ميلادي)" : "License Issue Date (Gregorian)"}</span>
+                      <span>
+                        {ar
+                          ? "تاريخ إصدار الترخيص (ميلادي)"
+                          : "License Issue Date (Gregorian)"}
+                      </span>
                     </span>
                     <input
                       type="date"
@@ -1284,10 +1628,13 @@ export default function ProviderPage() {
                     )}
                   </label>
 
-                  {/* License Expiry Date */}
                   <label className={styles.fieldLabel}>
                     <span className={styles.fieldLabelSpan}>
-                      <span>{ar ? "تاريخ انتهاء الترخيص (ميلادي)" : "License Expiry Date (Gregorian)"}</span>
+                      <span>
+                        {ar
+                          ? "تاريخ انتهاء الترخيص (ميلادي)"
+                          : "License Expiry Date (Gregorian)"}
+                      </span>
                     </span>
                     <input
                       type="date"
@@ -1307,7 +1654,6 @@ export default function ProviderPage() {
                   </label>
                 </div>
 
-                {/* Upload File Zone */}
                 <div className={styles.fieldLabel}>
                   <span className={styles.fieldLabelSpan}>
                     <span>
@@ -1315,16 +1661,21 @@ export default function ProviderPage() {
                         ? "مستند الترخيص أو السجل التجاري (PDF أو صورة حتى 5 ميجابايت)"
                         : "License / Registration Document (PDF or image up to 5 MB)"}
                     </span>
-                    {kind === "notary" && <span className="text-xs text-rose-500">*</span>}
+                    {destination === "legal" && kind === "notary" && (
+                      <span className="text-xs text-rose-500">*</span>
+                    )}
                   </span>
 
                   <label className={styles.uploadZone}>
                     <UploadCloud className="size-6 text-[var(--pr-gold)]" />
                     <span className="text-sm font-medium text-[var(--pr-ink)]">
-                      {ar ? "اضغط هنا لاختيار الملف من جهازك" : "Click to select a file"}
+                      {ar
+                        ? "اضغط هنا لاختيار الملف من جهازك"
+                        : "Click to select a file"}
                     </span>
                     <span className="text-xs text-[var(--pr-muted)]">
-                      PDF, PNG, JPG, WebP ({ar ? "الحد الأقصى 5 ميجابايت" : "Max 5 MB"})
+                      PDF, PNG, JPG, WebP (
+                      {ar ? "الحد الأقصى 5 ميجابايت" : "Max 5 MB"})
                     </span>
                     <input
                       type="file"
@@ -1343,7 +1694,9 @@ export default function ProviderPage() {
                     <div className={styles.fileActive}>
                       <span className="inline-flex items-center gap-2 text-[var(--pr-ink)]">
                         <FileCheck className="size-4 text-emerald-600" />
-                        <span>{ar ? "تم إرفاق المستند بنجاح" : "Document attached"}</span>
+                        <span>
+                          {ar ? "تم إرفاق المستند بنجاح" : "Document attached"}
+                        </span>
                       </span>
                       <a
                         href={licenseDocument}
@@ -1359,87 +1712,92 @@ export default function ProviderPage() {
                 </div>
               </div>
 
-              {/* Stage 4: Dynamic Fields & Notes */}
-              {(registrationFields.length > 0 || notes !== undefined) && (
-                <div className={styles.formSection}>
-                  <div className={styles.formSectionHeader}>
-                    <h3 className={styles.formSectionTitle}>
-                      {ar ? "4. معلومات إضافية ومتطلبات تخصصية" : "4. Additional Details & Requirements"}
-                    </h3>
-                  </div>
-
-                  {registrationFields
-                    .filter((field) => matchesFieldCategories(field, categories))
-                    .map((field) => (
-                      <label key={field.id} className={styles.fieldLabel}>
-                        <span className={styles.fieldLabelSpan}>
-                          <span>
-                            {field.label}
-                            {field.required && " *"}
-                          </span>
-                        </span>
-                        {field.type === "textarea" ? (
-                          <textarea
-                            required={field.required}
-                            maxLength={2000}
-                            value={registrationAnswers[field.id] || ""}
-                            onChange={(e) => {
-                              markDirty("registrationAnswers");
-                              setRegistrationAnswers((prev) => ({
-                                ...prev,
-                                [field.id]: e.target.value,
-                              }));
-                            }}
-                            className={styles.fieldTextarea}
-                          />
-                        ) : (
-                          <input
-                            type={field.type === "number" ? "number" : "text"}
-                            step={field.type === "number" ? "any" : undefined}
-                            required={field.required}
-                            maxLength={2000}
-                            value={registrationAnswers[field.id] || ""}
-                            onChange={(e) => {
-                              markDirty("registrationAnswers");
-                              setRegistrationAnswers((prev) => ({
-                                ...prev,
-                                [field.id]: e.target.value,
-                              }));
-                            }}
-                            className={styles.fieldInput}
-                          />
-                        )}
-                      </label>
-                    ))}
-
-                  <label className={styles.fieldLabel}>
-                    <span className={styles.fieldLabelSpan}>
-                      <span>{ar ? "ملاحظات إضافية للإدارة" : "Additional Notes to Admin"}</span>
-                    </span>
-                    <textarea
-                      maxLength={2000}
-                      className={styles.fieldTextarea}
-                      value={notes}
-                      onChange={(e) => {
-                        markDirty("notes");
-                        setNotes(e.target.value);
-                      }}
-                      placeholder={
-                        ar
-                          ? "أي تفاصيل أخرى أو خبرات ترغب في توضيحها لفريق المراجعة…"
-                          : "Any additional details or certifications you wish to share…"
-                      }
-                    />
-                  </label>
+              {/* Section 4: Dynamic Fields & Notes */}
+              <div className={styles.formSection}>
+                <div className={styles.formSectionHeader}>
+                  <h3 className={styles.formSectionTitle}>
+                    {ar
+                      ? "4. معلومات إضافية ومتطلبات تخصصية"
+                      : "4. Additional Details & Requirements"}
+                  </h3>
                 </div>
-              )}
 
-              {/* Form Submission Action */}
+                {registrationFields
+                  .filter((field) =>
+                    matchesFieldCategories(field, selectedCategoriesForFields),
+                  )
+                  .map((field) => (
+                    <label key={field.id} className={styles.fieldLabel}>
+                      <span className={styles.fieldLabelSpan}>
+                        <span>
+                          {field.label}
+                          {field.required && " *"}
+                        </span>
+                      </span>
+                      {field.type === "textarea" ? (
+                        <textarea
+                          required={field.required}
+                          maxLength={2000}
+                          value={registrationAnswers[field.id] || ""}
+                          onChange={(e) => {
+                            markDirty("registrationAnswers");
+                            setRegistrationAnswers((prev) => ({
+                              ...prev,
+                              [field.id]: e.target.value,
+                            }));
+                          }}
+                          className={styles.fieldTextarea}
+                        />
+                      ) : (
+                        <input
+                          type={field.type === "number" ? "number" : "text"}
+                          step={field.type === "number" ? "any" : undefined}
+                          required={field.required}
+                          maxLength={2000}
+                          value={registrationAnswers[field.id] || ""}
+                          onChange={(e) => {
+                            markDirty("registrationAnswers");
+                            setRegistrationAnswers((prev) => ({
+                              ...prev,
+                              [field.id]: e.target.value,
+                            }));
+                          }}
+                          className={styles.fieldInput}
+                        />
+                      )}
+                    </label>
+                  ))}
+
+                <label className={styles.fieldLabel}>
+                  <span className={styles.fieldLabelSpan}>
+                    <span>
+                      {ar
+                        ? "ملاحظات إضافية للإدارة"
+                        : "Additional Notes to Admin"}
+                    </span>
+                  </span>
+                  <textarea
+                    maxLength={2000}
+                    className={styles.fieldTextarea}
+                    value={notes}
+                    onChange={(e) => {
+                      markDirty("notes");
+                      setNotes(e.target.value);
+                    }}
+                    placeholder={
+                      ar
+                        ? "أي تفاصيل أخرى أو خبرات ترغب في توضيحها لفريق المراجعة…"
+                        : "Any additional details or certifications you wish to share…"
+                    }
+                  />
+                </label>
+              </div>
+
               <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-[var(--pr-border-subtle)]">
                 <span className="text-xs text-[var(--pr-muted)]">
                   {ar
-                    ? "بحفظ البيانات، أنت تقر بصحة كافة المعلومات والوثائق المرفوعة ومطابقتها للتنظيمات المعمول بها."
-                    : "By saving, you confirm the accuracy of all credentials and compliance with official regulations."}
+                    ? "بحفظ البيانات، أنت تقر بصحة كافة المعلومات والوثائق المرفوعة."
+                    : "By saving, you confirm the accuracy of all submitted credentials."}
                 </span>
 
                 <button
@@ -1447,154 +1805,63 @@ export default function ProviderPage() {
                   disabled={
                     busy ||
                     submittingApply ||
-                    (!profile && inviteState !== "valid") ||
-                    !categories.length ||
+                    (!profile &&
+                      (inviteState === "checking" ||
+                        inviteState === "invalid")) ||
+                    (destination === "services" && !requestedServices.length) ||
                     !deliveryModes.length ||
-                    (kind === "notary" && !licenseDocument)
+                    (destination === "legal" &&
+                      kind === "notary" &&
+                      !licenseDocument)
                   }
                   className={styles.primaryBtn}
                 >
                   {submittingApply ? (
                     <>
                       <RefreshCw className="size-4 animate-spin" />
-                      <span>{ar ? "جارٍ حفظ الطلب…" : "Saving…"}</span>
+                      <span>{ar ? "جارٍ إرسال الطلب…" : "Submitting…"}</span>
                     </>
                   ) : (
                     <>
                       <FileCheck className="size-4" />
                       <span>
                         {profile
-                          ? ar ? "حفظ التعديلات" : "Save Changes"
-                          : ar ? "حفظ والمتابعة لتوثيق نفاذ" : "Save & Continue to Nafath"}
+                          ? ar
+                            ? "حفظ التعديلات"
+                            : "Save Changes"
+                          : ar
+                            ? "إرسال الطلب للمراجعة"
+                            : "Submit Application"}
                       </span>
                     </>
                   )}
                 </button>
               </div>
             </form>
-            </>
-          )
+          </>
         )}
 
-        {/* --- Accessible Scrollable Offer Modal --- */}
-        <Dialog
-          open={!!selected}
-          onOpenChange={(open) => {
-            if (!open && !submittingOffer) {
-              setSelected(null);
-              setOfferError("");
-            }
+        {/* Shared Offer Modal */}
+        <ProviderOfferDialog
+          selected={selected}
+          profile={profile}
+          amount={amount}
+          mode={mode}
+          offerNote={offerNote}
+          offerError={offerError}
+          busy={busy}
+          submittingOffer={submittingOffer}
+          licenseBlocked={licenseBlocked}
+          ar={ar}
+          onAmountChange={setAmount}
+          onModeChange={setMode}
+          onNoteChange={setOfferNote}
+          onClose={() => {
+            setSelected(null);
+            setOfferError("");
           }}
-        >
-          <DialogContent dir={ar ? "rtl" : "ltr"} className={`${styles.dialogPortalTokens} max-h-[90dvh] flex flex-col p-0`}>
-            <DialogHeader className={styles.dialogHeaderCustom}>
-              <DialogTitle>{ar ? "تقديم عرض سعر للفرصة" : "Submit Opportunity Offer"}</DialogTitle>
-              <DialogDescription>
-                {selected?.serviceType} · {selected?.city}
-                {selected?.district ? ` (${selected.district})` : ""}
-              </DialogDescription>
-            </DialogHeader>
-
-            <form onSubmit={submitOffer} className={styles.dialogScrollForm}>
-              {offerError && (
-                <div role="alert" className={`${styles.alertBox} ${styles.alertBoxDanger}`}>
-                  <AlertCircle className="size-4 shrink-0" />
-                  <span>{offerError}</span>
-                </div>
-              )}
-
-              {/* Offer Amount */}
-              <label className={styles.fieldLabel}>
-                <span className={styles.fieldLabelSpan}>
-                  <span>{ar ? "قيمة العرض بالريال السعودي" : "Offer Amount (SAR)"}</span>
-                  <span className="text-xs text-[var(--pr-muted)]">
-                    {ar
-                      ? `الحد الأدنى: ${minOfferValue} ر.س | الحد الأقصى: ${maxOfferValue || "غير محدد"} ر.س`
-                      : `Min: ${minOfferValue} SAR | Max: ${maxOfferValue || "unspecified"} SAR`}
-                  </span>
-                </span>
-                <input
-                  required
-                  type="number"
-                  step="0.01"
-                  min={minOfferValue}
-                  max={maxOfferValue}
-                  className={styles.fieldInput}
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder={ar ? "أدخل قيمة العرض" : "Enter amount"}
-                />
-              </label>
-
-              {/* Delivery Mode */}
-              <label className={styles.fieldLabel}>
-                <span className={styles.fieldLabelSpan}>
-                  <span>{ar ? "طريقة تقديم وتنفيذ الخدمة" : "Delivery Mode"}</span>
-                </span>
-                <select
-                  className={styles.fieldSelect}
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value as DeliveryMode)}
-                >
-                  {(selected?.availableDeliveryModes ?? profile?.deliveryModes ?? ["online"]).map(
-                    (deliveryOption) => (
-                      <option key={deliveryOption} value={deliveryOption}>
-                        {deliveryLabel(deliveryOption, ar)}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </label>
-
-              {/* Offer Note */}
-              <label className={styles.fieldLabel}>
-                <span className={styles.fieldLabelSpan}>
-                  <span>{ar ? "ملاحظات أو اشتراطات العرض للإدارة" : "Offer Note to Admin"}</span>
-                </span>
-                <textarea
-                  maxLength={2000}
-                  className={styles.fieldTextarea}
-                  value={offerNote}
-                  onChange={(e) => setOfferNote(e.target.value)}
-                  placeholder={
-                    ar
-                      ? "أي تفاصيل أو مدة زمنية مقترحة لتنفيذ الخدمة…"
-                      : "Proposed turnaround time or fulfillment details…"
-                  }
-                />
-              </label>
-
-              {/* Modal Actions */}
-              <div className={styles.dialogFooterCustom}>
-                <button
-                  type="button"
-                  className={styles.secondaryBtn}
-                  disabled={submittingOffer}
-                  onClick={() => {
-                    setSelected(null);
-                    setOfferError("");
-                  }}
-                >
-                  {ar ? "إلغاء" : "Cancel"}
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy || submittingOffer || licenseBlocked || !amount || Number(amount) <= 0}
-                  className={styles.primaryBtn}
-                >
-                  {submittingOffer ? (
-                    <>
-                      <RefreshCw className="size-4 animate-spin" />
-                      <span>{ar ? "جارٍ إرسال العرض…" : "Sending offer…"}</span>
-                    </>
-                  ) : (
-                    <span>{ar ? "تأكيد وإرسال العرض" : "Confirm and Submit"}</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
+          onSubmit={submitOffer}
+        />
       </div>
     </main>
   );

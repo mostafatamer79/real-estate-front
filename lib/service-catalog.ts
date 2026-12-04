@@ -190,6 +190,68 @@ export function getServiceDisplayName(category: string, name: string, custom: Cu
   return custom?.find(item => item.category === category && item.name === name)?.displayName || name;
 }
 
+export const ENGLISH_SERVICE_LABELS: Record<string, string> = {
+  "الغاز": "Gas",
+  "نقل وتركيب الأثاث": "Furniture moving & installation",
+  "التأمين على المنزل": "Home insurance",
+  "الصيانة (سباكة / كهرباء)": "Maintenance (plumbing / electrical)",
+  "خدمة التنظيف": "Cleaning service",
+  "تنسيق حدائق": "Landscaping",
+  "أنظمة أمنية": "Security systems",
+  "مقاول عظم": "Structural contractor",
+  "تصميم هندسي": "Engineering design",
+  "تشطيبات": "Finishing",
+  "كهرباء": "Electrical",
+  "سباكة": "Plumbing",
+  "نجارة": "Carpentry",
+  "دهانات": "Painting",
+  "ألمنيوم": "Aluminium",
+  "إشراف هندسي": "Engineering supervision",
+  "تصميم داخلي": "Interior design",
+  "تصوير فوتوغرافي للعقار": "Property photography",
+  "حملة إعلانية (وسائل التواصل الاجتماعي)": "Social media campaign",
+  "حملة إعلانية (إعلانات طرق/تقليدية)": "Outdoor / traditional campaign",
+  "التقييم العقاري": "Property valuation",
+  "المسح الهندسي": "Engineering survey",
+  "تمويل عقاري": "Property financing",
+  "أخرى": "Other",
+};
+
+export const ENGLISH_CATEGORY_LABELS: Record<string, string> = {
+  postPurchase: "Post-Purchase Services",
+  legal: "Legal Services",
+  construction: "Construction & Contracting",
+  marketing: "Marketing Services",
+  other: "Other Services",
+};
+
+export function getBilingualServiceLabel(
+  category: string,
+  canonicalName: string,
+  custom: CustomServiceItem[] | undefined,
+  ar = true,
+): string {
+  const customOrCanonical = getServiceDisplayName(category, canonicalName, custom);
+  if (!ar && customOrCanonical === canonicalName) {
+    return ENGLISH_SERVICE_LABELS[canonicalName] || customOrCanonical;
+  }
+  return customOrCanonical;
+}
+
+export function getBilingualCategoryLabel(
+  categoryId: string,
+  arabicTitle: string,
+  ar = true,
+): string {
+  if (ar) {
+    if (arabicTitle !== categoryId) return arabicTitle;
+    return SERVICE_CATALOG[categoryId as ServiceCategoryId]?.title
+      || LEGAL_SUBCATEGORIES.find(branch => branch.formKey === categoryId)?.title
+      || arabicTitle;
+  }
+  return ENGLISH_CATEGORY_LABELS[categoryId] || arabicTitle;
+}
+
 // Labels may change, but submitted values stay stable for forms and historical data.
 export function applyCatalogToForm(
   def: import('@/types/service-form').ServiceFormDef,

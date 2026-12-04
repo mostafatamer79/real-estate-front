@@ -116,9 +116,19 @@ export default function ProviderRequestPanel({
           </p>
           {offer.note && <p className="text-sm">{offer.note}</p>}
           {admin && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground tabular-nums">
               {ar ? "المزود:" : "Provider:"} {offer.providerId} ·{" "}
-              {ar ? "حصة المنصة:" : "Platform share:"} {offer.commission}
+              {ar ? "حصة المنصة:" : "Platform share:"}{" "}
+              {offer.commission !== undefined && offer.commission !== null
+                ? `${offer.commission} ${ar ? "ريال" : "SAR"}`
+                : "—"}
+              {offer.commissionPercent !== undefined &&
+              offer.commissionPercent !== null
+                ? ` (${offer.commissionPercent}%)`
+                : ""}
+              {offer.netEarnings !== undefined && offer.netEarnings !== null
+                ? ` · ${ar ? "صافي المزود:" : "Provider net:"} ${offer.netEarnings} ${ar ? "ريال" : "SAR"}`
+                : ""}
             </p>
           )}
           {selection?.providerId === offer.providerId ? (

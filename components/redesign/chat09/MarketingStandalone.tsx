@@ -2,11 +2,12 @@
 
 import React, { useState, useEffect, useCallback, useTransition, Suspense } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Camera, Megaphone, ClipboardList,
-  Sparkles, ChevronLeft, Briefcase
+  Sparkles, ChevronLeft, Briefcase, Users
 } from 'lucide-react';
 
 import MobileAppHeader from '@/app/src/components/MobileAppHeader';
@@ -134,9 +135,28 @@ export default function MarketingStandalone({
                       : 'Launch advertising campaigns, schedule professional photography, and manage promotion requests.')}
                 </p>
               </div>
+              <Link
+                href="/marketing/providers"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-xs font-bold text-foreground shadow-sm transition-colors hover:bg-muted"
+              >
+                <Users className="w-4 h-4 shrink-0" />
+                <span>{isRtl ? 'مزودو التسويق المعتمدون' : 'Marketing Providers'}</span>
+              </Link>
             </div>
           </div>
         </section>
+      )}
+
+      {embedded && (
+        <div className="mb-4 flex justify-end">
+          <Link
+            href="/marketing/providers"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-xs font-bold text-foreground shadow-sm transition-colors hover:bg-muted"
+          >
+            <Users className="w-4 h-4 shrink-0" />
+            <span>{isRtl ? 'مزودو التسويق المعتمدون' : 'Marketing Providers'}</span>
+          </Link>
+        </div>
       )}
 
       {/* Main Body with Tabs */}
