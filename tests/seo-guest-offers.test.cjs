@@ -55,6 +55,7 @@ test('guest listing browsing does not call private appointment endpoints', async
 });
 test('signed-in listing browsing retains incoming and personal appointments', async () => {
   const calls = await openOffers('existing-token');
+  assert.equal(calls.listings[0].isActive, true);
   assert.equal(calls.incomingBookings, 1);
   assert.equal(calls.myBookings, 1);
   assert.equal(calls.listings.length, 1);

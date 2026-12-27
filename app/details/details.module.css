@@ -909,9 +909,6 @@
 }
 @media(prefers-reduced-motion:reduce) { .heroSection { height:auto; } .heroGrid { position:relative; top:auto; } .heroOrientationCard { transform:none; } .enterWorkspace { transition:none; } }
 
-@font-face { font-family:'Plex Arabic Local'; src:url('/fonts/ibm-plex-arabic/regular.ttf') format('truetype'); font-weight:400; font-style:normal; font-display:swap; }
-@font-face { font-family:'Plex Arabic Local'; src:url('/fonts/ibm-plex-arabic/semibold.ttf') format('truetype'); font-weight:600 900; font-style:normal; font-display:swap; }
-.dashboard[dir='rtl'] { font-family:'Plex Arabic Local',Tahoma,sans-serif; }
 .dashboard[dir='rtl'] .heroOrientationCard { text-align:right; width:52%; }
 .dashboard[dir='rtl'] .heroHeadBlock h1 { font-size:clamp(48px,5.8vw,84px); font-weight:600; line-height:1.55; max-width:13ch; margin-inline-start:0; letter-spacing:0; text-wrap:balance; }
 .dashboard[dir='rtl'] .heroOrientationCard .heroDescription { line-height:2; font-size:16px; max-width:34ch; }

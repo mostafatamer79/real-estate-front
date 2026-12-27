@@ -3,11 +3,24 @@ export const NOCHE_HOLD_SEC = 0.4;
 export const NOCHE_MAX_DT_SEC = 0.05;
 export const NOCHE_FALLBACK_TIMEOUT_MS = 9000;
 export const NOCHE_RESIZE_DEBOUNCE_MS = 120;
+export const NOCHE_MOBILE_MAX_WIDTH = 820;
+export const NOCHE_MOBILE_PAN_RISE = 0.08;
+
+export function computeHeroPixelRatio(width: number, density: number): number {
+  const safeDensity = Number.isFinite(density) && density > 0 ? density : 1;
+  return Math.min(safeDensity, width <= NOCHE_MOBILE_MAX_WIDTH ? 1.5 : 2);
+}
 
 export const NOCHE_LOCAL_ASSETS = {
-  day: "/artworks/noche/day.webp",
-  night: "/artworks/noche/night.webp",
-  facade: "/artworks/noche/facade.webp",
+  day: "/artworks/noche/riyadh-cool-day.webp",
+  night: "/artworks/noche/riyadh-cool-night.webp",
+  facade: "/artworks/noche/saudi-facade.webp",
+} as const;
+
+export const NOCHE_MOBILE_ASSETS = {
+  day: "/artworks/noche/riyadh-cool-mobile-day.webp",
+  night: "/artworks/noche/riyadh-cool-mobile-night.webp",
+  facade: NOCHE_LOCAL_ASSETS.facade,
 } as const;
 
 /**
@@ -131,6 +144,8 @@ export function sampleCurve(curve: ReadonlyArray<number>, indexFloat: number): n
 
 export function computeColumnRise(xf: number, width: number): number {
   const safeW = Math.max(1, width);
+  // Tall touch viewports need a rigid image, rather than bending its outer buildings.
+  if (safeW <= NOCHE_MOBILE_MAX_WIDTH) return NOCHE_MOBILE_PAN_RISE;
   const d = (xf - safeW / 2) / safeW;
   return Math.min(0.32, 0.022 + 1.02 * Math.pow(Math.abs(d), 1.5));
 }
@@ -139,8 +154,10 @@ export function computeHeroGeometry(width: number, height: number): HeroGeometry
   const w = Math.max(1, width);
   const h = Math.max(1, height);
 
-  const ph = Math.max(w / 1.506, 1.34 * h);
-  const pw = Math.max(w, 1.506 * ph);
+  const portrait = w <= NOCHE_MOBILE_MAX_WIDTH && h > w;
+  const plateRatio = portrait ? 2 / 3 : 1.506;
+  const ph = Math.max(w / plateRatio, (portrait ? 1.12 : 1.34) * h);
+  const pw = Math.max(w, plateRatio * ph);
   const px = (w - pw) / 2;
 
   const fh = Math.max(h, w / 1.5);
@@ -306,7 +323,7 @@ export function stepScrollSpring(
   };
 }
 
-export function computeScrollVisuals(sCur: number): ScrollVisuals {
+export function computeScrollVisuals(sCur: number, isDark = false): ScrollVisuals {
   const clamped = clamp(sCur, 0, 1);
   const frameK = 113 + clamped * 35;
   const nightAmount = sampleCurve(NIGHT_CURVE, frameK - 113);
@@ -314,18 +331,20 @@ export function computeScrollVisuals(sCur: number): ScrollVisuals {
 
   return {
     frameK,
-    nightAmount,
+    nightAmount: isDark ? 1 - nightAmount : nightAmount,
     pan,
   };
 }
 
 export function computeWireGeometry(geometry: HeroGeometry, pan: number) {
-  // Anchors use the Orders and Services signs' positions in the street texture.
-  const leftX = geometry.plate.left + geometry.plate.width * 0.286;
-  const rightX = geometry.plate.left + geometry.plate.width * 0.714;
+  // Attach the title to the Saudi street facades in each composition.
+  const portrait = geometry.plate.width < geometry.plate.height;
+  const leftX = geometry.plate.left + geometry.plate.width * (portrait ? 0.26 : 0.354);
+  const rightX = geometry.plate.left + geometry.plate.width * (portrait ? 0.76 : 0.671);
   const progress = clamp(pan, 0, 1);
-  const leftY = geometry.plate.height * 0.41 - progress * computeColumnRise(leftX, geometry.width) * geometry.height;
-  const rightY = geometry.plate.height * 0.43 - progress * computeColumnRise(rightX, geometry.width) * geometry.height;
+  const anchorY = portrait ? 0.4 : 0.49;
+  const leftY = geometry.plate.height * anchorY - progress * computeColumnRise(leftX, geometry.width) * geometry.height;
+  const rightY = geometry.plate.height * anchorY - progress * computeColumnRise(rightX, geometry.width) * geometry.height;
   return {
     x: leftX,
     y: leftY,

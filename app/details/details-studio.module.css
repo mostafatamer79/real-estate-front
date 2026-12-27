@@ -21,11 +21,12 @@
   --chart-category-3: #a9b6c9;
   --chart-category-4: #64748b;
   padding-top: 0;
-  background: var(--background);
+  background: transparent;
   color: var(--foreground);
   overflow-x: clip;
 }
 :global(.dark) .page.page {
+  background: transparent;
   --background: #101827;
   --card: #18273d;
   --foreground: #edf1f7;
@@ -201,7 +202,7 @@
 @media (min-width: 1081px) {
   .page .content {
     display: grid;
-    grid-template-columns: minmax(175px, 205px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: clamp(24px, 3vw, 48px);
     align-items: start;
     padding-top: 32px;

@@ -1,4 +1,4 @@
-.page { --legal-bg:var(--site-light-background, #dbe4f2); --legal-ink:#0b192c; --legal-muted:#526071; --legal-gold:#946528; --legal-border:#dcdedc; min-height:100dvh; background:var(--legal-bg); color:var(--legal-ink); padding:24px 24px 96px; }
+.page { --legal-bg:var(--site-light-background, #dbe4f2); --legal-ink:#0b192c; --legal-muted:#526071; --legal-gold:#946528; --legal-border:#dcdedc; min-height:100dvh; background:transparent; color:var(--legal-ink); padding:24px 24px 96px; }
 :global(.dark) .page { --legal-bg:#0b192c; --legal-ink:#f1f5f9; --legal-muted:#bfccda; --legal-gold:#e6bb78; --legal-border:#2d435c; }
 .shell { max-width:1240px; margin-inline:auto; }
 .back { display:inline-flex; align-items:center; gap:10px; min-height:44px; color:var(--legal-muted); font-size:13px; margin-bottom:28px; }

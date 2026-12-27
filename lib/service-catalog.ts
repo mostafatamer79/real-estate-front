@@ -33,6 +33,7 @@ export interface CustomServiceItem {
   name: string;
   displayName?: string;
   description?: string;
+  sceneId?: string;
   deleted?: boolean;
   status: ServiceItemStatus;
   createdAt?: string;
@@ -153,6 +154,7 @@ export const parseCustomServices = (raw: string | undefined | null): CustomServi
           name,
           displayName: typeof item.displayName === 'string' ? item.displayName.trim() : undefined,
           description: typeof item.description === 'string' ? item.description.trim() : undefined,
+          sceneId: typeof item.sceneId === 'string' ? item.sceneId.trim() : undefined,
           deleted: item.deleted === true,
           status: normalizeServiceStatus(item.status),
           createdAt: typeof item.createdAt === 'string' ? item.createdAt : undefined,

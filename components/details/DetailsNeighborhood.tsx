@@ -8,17 +8,22 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useSettings, resolveSurfaceColor } from '@/context/SettingsContext';
 import { DETAILS_DESIGN_KEY, parseDetailsDesign } from '@/lib/details-design';
 import { Button } from '@/components/ui/button';
+import { offersApi } from '@/lib/api';
+import { propertyMapCoordinates } from '@/lib/property-map';
+import type { PropertyMapPin } from './GeographicMap';
 import styles from './details-explorer.module.css';
 
 const GeographicMap = dynamic(() => import('./GeographicMap'), { ssr: false });
 const PropertyMap = dynamic(() => import('@/app/src/components/Map'), { ssr: false });
 
-export default function DetailsNeighborhood({ showTitle = true }: { showTitle?: boolean }) {
+export default function DetailsNeighborhood({ showTitle = true, showOffers = false }: { showTitle?: boolean; showOffers?: boolean }) {
   const { settings } = useSettings();
   const { t, language } = useLanguage();
   const design = useMemo(() => parseDetailsDesign(settings.textOverrides[DETAILS_DESIGN_KEY]), [settings.textOverrides]);
   const [nearViewport, setNearViewport] = useState(false);
   const [fallbackToLeaflet, setFallbackToLeaflet] = useState(false);
+  const [offerPins, setOfferPins] = useState<PropertyMapPin[]>([]);
+  const [offersError, setOffersError] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   const handleWebGlError = useCallback(() => setFallbackToLeaflet(true), []);
@@ -37,6 +42,19 @@ export default function DetailsNeighborhood({ showTitle = true }: { showTitle?: 
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    if (!showOffers || !nearViewport) return;
+    let active = true;
+    offersApi.findAll({ isActive: true }).then(response => {
+      if (!active) return;
+      setOfferPins((Array.isArray(response.data) ? response.data : []).filter(offer => offer.isActive !== false).flatMap(offer => {
+        const coordinates = propertyMapCoordinates(offer.locationUrl);
+        return coordinates ? [{ id: offer.id, title: `${offer.propertyType} — ${offer.city}، ${offer.neighborhood || ''}`, ...coordinates }] : [];
+      }));
+    }).catch(() => { if (active) setOffersError(true); });
+    return () => { active = false; };
+  }, [showOffers, nearViewport]);
+
   return (
     <div id="tour-target-map" ref={root} className={styles.explorer} style={{
       '--scene-desktop': `${design.desktopHeight}px`,
@@ -51,6 +69,18 @@ export default function DetailsNeighborhood({ showTitle = true }: { showTitle?: 
           {t('details.map.title')}
         </h2>
       </div>}
+      <div className={styles.mapActions}>
+        {showOffers && <Button asChild variant="outline" size="sm" className={styles.scan}>
+          <Link href="/map">{language === 'ar' ? 'تكبير الخريطة' : 'Full map'}<ArrowUpRight aria-hidden="true" className={styles.scanArrow} /></Link>
+        </Button>}
+        <Button asChild variant="outline" size="sm" className={styles.scan}>
+          <Link href="/scan-map" prefetch={false}>
+            <MapPin aria-hidden="true" />
+            {t('details.scene.scan')}
+            <ArrowUpRight aria-hidden="true" className={styles.scanArrow} />
+          </Link>
+        </Button>
+      </div>
       <div className={styles.stage}>
         {nearViewport && (
           useMapFallback ? (
@@ -68,7 +98,8 @@ export default function DetailsNeighborhood({ showTitle = true }: { showTitle?: 
             <GeographicMap
               latitude={design.latitude}
               longitude={design.longitude}
-              showPropertyPin={design.showPropertyPin}
+              showPropertyPin={!showOffers && design.showPropertyPin}
+              properties={offerPins}
               propertyPinColor={design.propertyPinColor}
               enable3d={design.enable3d}
               showPlaces={design.showPins}
@@ -79,15 +110,7 @@ export default function DetailsNeighborhood({ showTitle = true }: { showTitle?: 
           )
         )}
       </div>
-      <div className={styles.bottom}>
-        <Button asChild variant="outline" size="sm" className={styles.scan}>
-          <Link href="/scan-map" prefetch={false}>
-            <MapPin aria-hidden="true" />
-            {t('details.scene.scan')}
-            <ArrowUpRight aria-hidden="true" className={styles.scanArrow} />
-          </Link>
-        </Button>
-      </div>
+      {offersError && <p role="alert" className="px-4 py-2 text-sm">{language === 'ar' ? 'تعذر تحميل مواقع العروض. أعد تحميل الصفحة للمحاولة مجدداً.' : 'Offer locations could not be loaded. Reload to retry.'}</p>}
     </div>
   );
 }

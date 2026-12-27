@@ -237,9 +237,12 @@
 
 /* Hero Section */
 .heroSection {
+  width: min(100% - 2rem, 56rem);
+  margin-inline: auto;
+  border-radius: 0 0 1.5rem 1.5rem;
   background-color: var(--cs-surface);
   border-bottom: 1px solid var(--cs-border);
-  padding: clamp(1.5rem, 4vw, 3rem) clamp(1rem, 3vw, 2.5rem);
+  padding: clamp(1rem, 2.5vw, 2rem) clamp(1rem, 2vw, 1.5rem);
   position: relative;
   overflow: hidden;
 }

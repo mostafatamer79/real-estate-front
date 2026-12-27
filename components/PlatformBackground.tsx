@@ -3,17 +3,8 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-const AUTH_BACKGROUND_EXCLUDED_PATHS = [
-  "/login",
-  "/verify-otp",
-  "/complete-profile",
-  "/nafath-login",
-];
-
 /**
  * Fixed platform-wide black-and-white heritage-to-towers architectural backdrop.
- * Suppressed on authentication and profile-registration screens so they
- * preserve their own dedicated artwork without an overlaid background.
  */
 export default function PlatformBackground() {
   const pathname = usePathname();
@@ -42,26 +33,16 @@ export default function PlatformBackground() {
       window.removeEventListener("resize", schedule);
     };
   }, [pathname]);
-  const isExcluded = AUTH_BACKGROUND_EXCLUDED_PATHS.some(
-    (prefix) => pathname === prefix || pathname?.startsWith(`${prefix}/`)
-  );
 
-  if (isExcluded) {
-    return null;
-  }
+  if (pathname === "/login" || pathname === "/verify-otp") return null;
 
   return (
     <div
       ref={backgroundRef}
       aria-hidden="true"
-      className={`fixed inset-0 z-0 pointer-events-none overflow-hidden select-none${pathname === "/" ? " platform-background--home" : ""}`}
+      className={`platform-background fixed inset-0 z-0 pointer-events-none overflow-hidden select-none${pathname === "/" ? " platform-background--home" : ""}`}
     >
-      <div
-        className="platform-fixed-bg-img absolute inset-0 bg-cover bg-center bg-no-repeat transition-opacity duration-500"
-        style={{
-          backgroundImage: "url('/artworks/banan/saudi-heritage-lineart.webp')",
-        }}
-      />
+      <div className="platform-fixed-bg-img" />
     </div>
   );
 }

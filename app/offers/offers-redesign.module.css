@@ -98,7 +98,7 @@
   --oo-status-error-bg: #3b2025;
   --oo-status-error-text: #ffb4ab;
 
-  background: linear-gradient(165deg, #071220 0%, #0b192c 45%, #071220 100%) !important;
+  background: transparent !important;
   color: var(--oo-text-main) !important;
 }
 
@@ -934,6 +934,9 @@
 }
 
 .detailsBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 40px;
   padding: 8px 18px;
   border-radius: 10px;
@@ -1364,3 +1367,11 @@
     animation: filter-arrive 260ms cubic-bezier(.2,.7,.2,1);
   }
 }
+
+/* Preserve the approved backdrop; simplify the introduction and improve reading. */
+.offersPage .heroGrid { grid-template-columns: minmax(0, 1fr); }
+.offersPage .heroSubtitle { font-size: 18px; line-height: 1.9; color: var(--oo-text-main); max-width: 65ch; }
+.offersPage :is(label, input, select) { font-size: 16px; }
+.offersPage :is(input, select) { min-height: 48px; color: var(--oo-text-main); }
+
+.heroTopRow:dir(rtl) > .backButton { order: -1; }

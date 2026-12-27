@@ -7,12 +7,20 @@ import {
   computeWireColor,
   computeColumnRise,
   computeHeroGeometry,
+  computeHeroPixelRatio,
   computeIntroState,
   computePieceMetrics,
   computeRelativeScrollProgress,
   computeScrollVisuals,
   stepScrollSpring,
 } from "./noche-motion.ts";
+
+test("hero limits mobile GPU pixels without exceeding the screen density", () => {
+  assert.equal(computeHeroPixelRatio(390, 3), 1.5);
+  assert.equal(computeHeroPixelRatio(1440, 3), 2);
+  assert.equal(computeHeroPixelRatio(390, 1), 1);
+  assert.equal(computeHeroPixelRatio(390, Number.NaN), 1);
+});
 
 test("hero geometry maintains street coverage, exact 50% facade seam, at small and large viewports", () => {
   const viewports = [
@@ -26,8 +34,14 @@ test("hero geometry maintains street coverage, exact 50% facade seam, at small a
   for (const [w, h] of viewports) {
     const g = computeHeroGeometry(w, h);
     assert.ok(g.plate.width >= w, `plate width covers ${w}`);
-    assert.ok(g.plate.height >= 1.26 * h - 1e-6, `plate height >= 1.26H at ${w}x${h}`);
-    assert.ok(Math.abs(g.plate.width / g.plate.height - 1.506) < 1e-3);
+    const portrait = w <= 820 && h > w;
+    assert.ok(g.plate.height >= (portrait ? 1.08 : 1.26) * h - 1e-6, `plate covers its full scroll at ${w}x${h}`);
+    assert.ok(Math.abs(g.plate.width / g.plate.height - (portrait ? 2 / 3 : 1.506)) < 1e-3);
+    if (portrait) {
+      // The Arabic labels occupy the central 60% of the portrait artwork.
+      assert.ok(g.plate.left + g.plate.width * 0.2 >= -2, "left label stays on screen");
+      assert.ok(g.plate.left + g.plate.width * 0.8 <= w + 2, "right label stays on screen");
+    }
 
     // Left half right-edge and right half left-edge must both meet at fw / 2 (exact 50% seam)
     const halfWidth = w / 2 - g.facade.gap;
@@ -146,7 +160,8 @@ test("wire tracks both sign anchors and keeps the street covering the frame with
     assert.ok(day.x<w/2 && day.x+Math.cos(day.angle)*day.width>w/2);
     assert.ok(night.y<day.y, "wire rises with the street");
     assert.ok(Math.abs((night.x-day.x))<1e-6, "sign horizontal positions stay fixed");
-    assert.ok(geometry.plate.height-0.32*h>=h, "no uncovered strip after removing the stone ledge");
+    const maxRise = w <= 820 ? 0.08 : 0.32;
+    assert.ok(geometry.plate.height-maxRise*h>=h, "no uncovered strip after removing the stone ledge");
   }
 });
 
@@ -180,5 +195,33 @@ test("scroll lowers the text at the center while the wire endpoints remain attac
     assert.ok(end.y+computeWireSag(geometry,1)-start.y <= h*0.041, "downward travel stays gentle");
     assert.ok(computeWireSag(geometry,0.5)<computeWireSag(geometry,1));
     assert.equal(computeWireSag(geometry,2),computeWireSag(geometry,1));
+  }
+});
+
+test("mobile street keeps every column aligned throughout the scroll", () => {
+  for (const width of [320, 390, 430, 768, 820]) {
+    const height = 844;
+    const geometry = computeHeroGeometry(width, height);
+    const columns = [geometry.plate.left, 0, width / 2, width, geometry.plate.left + geometry.plate.width];
+    for (const pan of [0, 0.25, 0.75, 1]) {
+      const offsets = columns.map(x => computeColumnRise(x, width) * height * pan);
+      assert.ok(offsets.every(value => Math.abs(value - offsets[0]) < 1e-6), `no bending at ${width}px, pan=${pan}`);
+      assert.ok(geometry.plate.height - offsets[0] >= height, "image still covers the stage");
+    }
+    const pieces = computePieceMetrics(width, height);
+    assert.ok(pieces.every(piece => piece.rCenter === pieces[0].rCenter), "DOM fallback matches uniform GPU pan");
+  }
+  assert.ok(computeColumnRise(0, 1440) > computeColumnRise(720, 1440), "desktop retains depth motion");
+});
+
+test("dark mode fades from night to day without changing the camera movement", () => {
+  assert.equal(computeScrollVisuals(0, true).nightAmount, 1);
+  assert.equal(computeScrollVisuals(1, true).nightAmount, 0);
+  for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+    const light = computeScrollVisuals(progress);
+    assert.deepEqual(computeScrollVisuals(progress, true), {
+      ...light,
+      nightAmount: 1 - light.nightAmount,
+    });
   }
 });

@@ -5,6 +5,7 @@ interface WalletInvoiceInput {
   service?: string;
   amount?: string;
   originalStatus?: string;
+  isSubscription?: boolean;
   isPendingDecision?: boolean;
   raw?: Record<string, unknown>;
 }
@@ -16,6 +17,13 @@ function amount(value: unknown, fallback = 0): number {
   if (value === null || value === undefined || value === '') return fallback;
   const number = Number(typeof value === 'string' ? value.replace(/,/g, '') : value);
   return Number.isFinite(number) ? number : fallback;
+}
+
+export function canPayInvoice(invoice: WalletInvoiceInput) {
+  const due = amount(invoice.raw?.total ?? invoice.amount);
+  return due > 0 && (invoice.isSubscription
+    ? invoice.originalStatus === 'معلق'
+    : invoice.originalStatus === 'unpaid');
 }
 
 export function mapWalletInvoice(invoice: WalletInvoiceInput) {

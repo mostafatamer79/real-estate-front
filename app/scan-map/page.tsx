@@ -4,6 +4,7 @@ import React, { useState, useCallback, useMemo, useRef, useEffect } from "react"
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/hooks/useAuth";
 import { toast } from "react-hot-toast";
 import {
   ArrowLeft,
@@ -70,6 +71,7 @@ const DEFAULT_RADIUS = 2000; // 2 km
 
 export default function ScanMapPage() {
   const router = useRouter();
+  const { token } = useAuth();
   const { t, language } = useLanguage();
   const isAr = language === "ar";
   const { isOpen, message, isAdmin } = useSectionGuard("scan_map");
@@ -153,11 +155,11 @@ export default function ScanMapPage() {
       if (nav?.entries && nav.currentEntry && typeof nav.currentEntry.index === "number") {
         const idx = nav.currentEntry.index;
         const prevUrl = idx > 0 ? nav.entries()[idx - 1]?.url : null;
-        if (prevUrl && prevUrl.startsWith(window.location.origin)) {
+        if (prevUrl && new URL(prevUrl).origin === window.location.origin) {
           router.back();
           return;
         }
-        router.push("/");
+        router.replace(token ? "/details" : "/");
         return;
       }
 
@@ -174,8 +176,8 @@ export default function ScanMapPage() {
         return;
       }
     }
-    router.push("/");
-  }, [router]);
+    router.replace(token ? "/details" : "/");
+  }, [router, token]);
 
   // Pricing Status Derivation
   const isMapFree = settings?.uiFlags?.is_map_free ?? false;

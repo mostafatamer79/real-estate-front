@@ -2,6 +2,8 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import { Moon, Sun } from "lucide-react";
+import { useSettings } from "@/context/SettingsContext";
 import styles from "./home-header.module.css";
 
 export interface HomeHeaderLink {
@@ -15,7 +17,6 @@ export interface HomeHeaderProps {
   accountHref: string;
   accountLabel: string;
   onToggleLanguage: () => void;
-  onSupport: () => void;
 }
 
 export default function HomeHeader({
@@ -24,9 +25,9 @@ export default function HomeHeader({
   accountHref,
   accountLabel,
   onToggleLanguage,
-  onSupport,
 }: HomeHeaderProps) {
   const isAr = language === "ar";
+  const { settings, toggleTheme } = useSettings();
   const midLinkIndex = Math.ceil(links.length / 2);
   const startLinks = links.slice(0, midLinkIndex);
   const endLinks = links.slice(midLinkIndex);
@@ -39,19 +40,6 @@ export default function HomeHeader({
   const secondaryMenuId = useId();
 
   useEffect(() => {
-    const updateScroll = () => {
-      const nextScrolled = window.scrollY > 32;
-      setScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
-    };
-
-    updateScroll();
-    window.addEventListener("scroll", updateScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", updateScroll);
-    };
-  }, []);
-
-  useEffect(() => {
     const header = headerRef.current;
     if (!header) return;
 
@@ -59,23 +47,33 @@ export default function HomeHeader({
       (header.closest(".db-shell") as HTMLElement | null) ??
       header.parentElement;
 
+    const portal = document.getElementById("portal");
+    const updateScroll = () => {
+      if (!portal) return;
+      setScrolled(portal.getBoundingClientRect().bottom <= header.getBoundingClientRect().bottom + 1);
+    };
+
     const measure = () => {
       if (!(target instanceof HTMLElement)) return;
       const height = header.getBoundingClientRect().height;
       target.style.setProperty("--db-header-height", `${height}px`);
+      updateScroll();
     };
 
     measure();
+    window.addEventListener("scroll", updateScroll, { passive: true });
 
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
       observer = new ResizeObserver(measure);
       observer.observe(header);
+      if (portal) observer.observe(portal);
     }
     window.addEventListener("resize", measure, { passive: true });
 
     return () => {
       observer?.disconnect();
+      window.removeEventListener("scroll", updateScroll);
       window.removeEventListener("resize", measure);
     };
   }, []);
@@ -108,6 +106,21 @@ export default function HomeHeader({
     };
   }, [menuOpen]);
 
+  const handleLink = (event: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    closeMenu();
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (href === "#about") {
+      const section = document.getElementById(href.slice(1));
+      if (!section) return;
+      event.preventDefault();
+      if (window.location.hash !== href) window.history.pushState(null, "", href);
+      requestAnimationFrame(() => {
+        section.focus({ preventScroll: true });
+        section.scrollIntoView({ behavior: "instant", block: "start" });
+      });
+    }
+  };
+
   const closeMenu = () => {
     setMenuOpen(false);
   };
@@ -130,7 +143,7 @@ export default function HomeHeader({
               key={`${item.href}-${item.label}`}
               href={item.href}
               className={styles.navLink}
-              onClick={closeMenu}
+              onClick={event => handleLink(event, item.href)}
             >
               {item.label}
             </Link>
@@ -182,7 +195,7 @@ export default function HomeHeader({
                 key={`${item.href}-${item.label}`}
                 href={item.href}
                 className={styles.navLink}
-                onClick={closeMenu}
+                onClick={event => handleLink(event, item.href)}
               >
                 {item.label}
               </Link>
@@ -190,6 +203,9 @@ export default function HomeHeader({
           </div>
 
           <div className={styles.navUtility}>
+            <button type="button" className={styles.langButton} onClick={toggleTheme} aria-label={isAr ? (settings.isDark ? "الوضع الفاتح" : "الوضع الداكن") : (settings.isDark ? "Light mode" : "Dark mode")}>
+              {settings.isDark ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+            </button>
             <Link
               href={accountHref}
               className={styles.accountLink}
@@ -261,33 +277,13 @@ export default function HomeHeader({
         aria-label={isAr ? "روابط إضافية" : "Secondary navigation"}
       >
         {menuOpen && (
-          <>
-            <a
-              href="#about"
-              className={styles.secondaryLink}
-              onClick={closeMenu}
-            >
-              {isAr ? "من نحن" : "About Us"}
-            </a>
-            <a
-              href="#feedback"
-              className={styles.secondaryLink}
-              onClick={closeMenu}
-            >
-              {isAr ? "شاركنا رأيك" : "Share Feedback"}
-            </a>
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              onClick={() => {
-                closeMenu();
-                menuToggleRef.current?.focus();
-                onSupport();
-              }}
-            >
-              {isAr ? "خدمة العملاء" : "Customer Service"}
-            </button>
-          </>
+          <div className={styles.mobileLinks}>
+            {links.map((item) => (
+              <Link key={item.href} href={item.href} className={styles.secondaryLink} onClick={event => handleLink(event, item.href)}>
+                {item.label}
+              </Link>
+            ))}
+          </div>
         )}
       </div>
     </header>

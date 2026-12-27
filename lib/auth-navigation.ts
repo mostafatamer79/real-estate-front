@@ -7,8 +7,14 @@ export function safeReturnTo(value: string | null | undefined): string | null {
   } catch { return null; }
 }
 export const loginHref = (path: string) => '/login?next=' + encodeURIComponent(safeReturnTo(path) || '/services');
+export const providerDepartment = {
+  labelAr: 'إدارة مزودي الخدمات',
+  labelEn: 'Service Provider Opportunities',
+  href: '/service-providers/opportunities',
+};
+
 export function requestTrackingHref(user: {role?: string; departments?: string[]; departmentPermissions?: Record<string, unknown>} | null | undefined): string {
-  if (user?.role === 'admin' || user?.role === 'agent') return '/services/my-requests';
+  if (user?.role === 'admin') return '/services/my-requests';
   if (['employee','manager','legal','legal_admin','marketing','marketing_admin','finance','finance_admin'].includes(user?.role || '')) {
     const departments = ['legal','marketing','finance','properties','employees'];
     const department = (user?.departments || []).find(value => departments.includes(value) && !['none',false].includes(user?.departmentPermissions?.[value] as never))
@@ -16,5 +22,5 @@ export function requestTrackingHref(user: {role?: string; departments?: string[]
     if (department) return `/internal/${department}/requests`;
     return '/services/my-requests';
   }
-  return '/services/provider-requests';
+  return '/wallet?tab=requests';
 }

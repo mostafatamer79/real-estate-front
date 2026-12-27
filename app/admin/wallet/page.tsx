@@ -20,5 +20,5 @@ export default function AdminWalletPage() {
 
   const financeTab = financialTabMap[searchParams.get("section") || "financial"] || "dashboard";
 
-  return <FinancialPage embedded initialTab={financeTab} />;
+  return <FinancialPage key={financeTab} embedded initialTab={financeTab} />;
 }

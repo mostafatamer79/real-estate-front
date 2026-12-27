@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { safeHttpUrl } from "@/lib/safe-url";
+import { propertyMapCoordinates } from "@/lib/property-map";
 import { loginHref } from "@/lib/auth-navigation";
 import Offer3DMedia from "@/components/cinematic/Offer3DMedia";
 import {
@@ -62,7 +63,7 @@ import {
   Maximize2,
   ExternalLink,
 } from "lucide-react";
-import { offersApi, bookingsApi } from "@/lib/api";
+import { getApiUrl, offersApi, bookingsApi } from "@/lib/api";
 import { Offer as ApiOffer } from "@/types/api";
 import { chatApi } from "@/lib/chat";
 import { io } from "socket.io-client";
@@ -664,6 +665,7 @@ export default function OfferDetailsPage() {
   };
 
   const [offer, setOffer] = useState<ExtendedOffer | null>(null);
+  const isRental = ['rent', 'إيجار', 'ايجار'].includes(offer?.dealType || '');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>("");
   const [user, setUser] = useState<any>(null);
@@ -741,13 +743,14 @@ export default function OfferDetailsPage() {
       const offerData = response.data;
       if (!offerData || typeof offerData !== 'object' || Array.isArray(offerData) || !offerData.id) throw new Error('Invalid listing response');
 
+      const mediaUrl = (url: string) => url.startsWith('/api/offers/') ? getApiUrl() + url.slice(4) : url;
       // Transform the data to match our interface
       const transformedOffer: ExtendedOffer = {
         ...offerData,
         user: (offerData as any).user || undefined,
-        mediaFiles: Array.isArray(offerData.mediaFiles) ? offerData.mediaFiles.filter((url: string) => typeof url === "string" && Boolean(safeHttpUrl(url))) : [],
+        mediaFiles: Array.isArray(offerData.mediaFiles) ? offerData.mediaFiles.filter((url: string) => typeof url === "string" && Boolean(safeHttpUrl(url))).map(mediaUrl) : [],
         propertyDocuments: Array.isArray(offerData.propertyDocuments) ? offerData.propertyDocuments.filter((url: string) => typeof url === "string" && Boolean(safeHttpUrl(url))) : [],
-        threeDVideos: Array.isArray(offerData.threeDVideos) ? offerData.threeDVideos.filter((url: string) => typeof url === "string" && Boolean(safeHttpUrl(url))) : [],
+        threeDVideos: Array.isArray(offerData.threeDVideos) ? offerData.threeDVideos.filter((url: string) => typeof url === "string" && Boolean(safeHttpUrl(url))).map(mediaUrl) : [],
       };
 
       setOffer(transformedOffer);
@@ -1039,7 +1042,7 @@ export default function OfferDetailsPage() {
       if (type === 'visit') {
         chatMsg = `${t('bm.offer.visitReq')} \n\n ${t('chat.date')}: ${dateString}`;
       } else {
-        const key = offer.dealType === 'rent' ? 'offer.rentProp' : 'offer.buyProp';
+        const key = isRental ? 'offer.rentProp' : 'offer.buyProp';
         chatMsg = `${t('bm.offer.buyProp')} (${t(key)})`;
       }
 
@@ -1372,6 +1375,15 @@ export default function OfferDetailsPage() {
                         <span className={styles.specVal}>{offer.streetWidth} {t('scan.unit.meter')}</span>
                       </div>
                     )}
+                    {propertyMapCoordinates(offer.locationUrl) && (
+                      <div className={styles.specRow}>
+                        <span className={styles.specKey}>{isRtl ? 'موقع العقار' : 'Property location'}</span>
+                        <Link href={`/map?offer=${encodeURIComponent(offer.id)}`} className="inline-flex items-center gap-1 font-bold hover:underline">
+                          <MapPin className="h-4 w-4" aria-hidden="true" />
+                          {isRtl ? 'عرض على خريطتنا' : 'View on our map'}
+                        </Link>
+                      </div>
+                    )}
                     {safeHttpUrl(offer.locationUrl) && (
                       <div className={styles.specRow}>
                         <span className={styles.specKey}>{isRtl ? 'رابط الموقع' : 'Location link'}</span>
@@ -1674,7 +1686,7 @@ export default function OfferDetailsPage() {
                 disabled={!!actionLoading}
               >
                 {actionLoading === 'buy' ? <Loader2 className="w-4 h-4 animate-spin" /> : <SaudiRiyalIcon className="w-4 h-4" />}
-                <span>{offer.dealType === 'rent' ? t('offer.rentProp') : t('offer.buyProp')}</span>
+                <span>{isRental ? t('offer.rentProp') : t('offer.buyProp')}</span>
               </button>
             </div>
 
@@ -1899,7 +1911,7 @@ export default function OfferDetailsPage() {
         <div className={`${styles.priceHeroCard} mb-6`}>
           <div className={styles.priceDisplayBlock}>
             <span className={styles.priceLabel}>
-              {offer.dealType === 'rent'
+              {isRental
                 ? (isRtl ? 'القيمة الإيجارية' : 'Rental Price')
                 : (isRtl ? 'السعر المطلوب' : 'Asking Price')}
             </span>
@@ -1926,7 +1938,7 @@ export default function OfferDetailsPage() {
                 disabled={!!actionLoading}
               >
                 {actionLoading === 'buy' ? <Loader2 className="w-4 h-4 animate-spin" /> : <SaudiRiyalIcon className="w-4 h-4" />}
-                <span>{offer.dealType === 'rent' ? t('offer.rentProp') : t('offer.buyProp')}</span>
+                <span>{isRental ? t('offer.rentProp') : t('offer.buyProp')}</span>
               </button>
             </div>
           )}
@@ -2013,7 +2025,7 @@ export default function OfferDetailsPage() {
         <div className={styles.mobileActionDock}>
           <div className={styles.mobileDockPrice}>
             <span className={styles.mobileDockPriceLabel}>
-              {offer.dealType === 'rent'
+              {isRental
                 ? (isRtl ? 'القيمة الإيجارية' : 'Rent')
                 : (isRtl ? 'السعر' : 'Price')}
             </span>
@@ -2039,7 +2051,7 @@ export default function OfferDetailsPage() {
               disabled={!!actionLoading}
             >
               {actionLoading === 'buy' ? <Loader2 className="w-4 h-4 animate-spin" /> : <SaudiRiyalIcon className="w-4 h-4" />}
-              <span>{offer.dealType === 'rent' ? t('offer.rentProp') : t('offer.buyProp')}</span>
+              <span>{isRental ? t('offer.rentProp') : t('offer.buyProp')}</span>
             </button>
           </div>
         </div>

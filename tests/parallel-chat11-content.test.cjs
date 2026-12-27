@@ -112,6 +112,9 @@ test("resolveInfoTab: normalizes aliases and preserves deep links", () => {
 
   // Aliases
   assert.equal(resolveInfoTab("terms", validTabs), "terms_short");
+  const policies = ["terms", "terms_short", "usage", "intellectual-property"].map(key => ({ key }));
+  for (const { key } of policies) assert.equal(resolveInfoTab(key, policies), key);
+  assert.equal(resolveInfoTab(null, policies), "terms");
   assert.equal(resolveInfoTab("privacy", validTabs), "usage");
 
   // Direct valid keys

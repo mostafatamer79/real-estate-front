@@ -1,8 +1,12 @@
 import { CustomerServiceFeedback } from "@/lib/api";
 
-export type CustomerServiceRoute = "/customerservice" | "/customerservice/contact" | "/customerservice/support";
+export type CustomerServiceRoute = "/customerservice" | "/customerservice/contact" | "/customerservice/support" | "/complaints";
 
-export type CustomerServiceTabKey = "hub" | "contact" | "support";
+export type CustomerServiceTabKey = "hub" | "contact" | "support" | "complaints";
+
+export function customerServiceHomeHref(isAuthenticated: boolean) {
+  return isAuthenticated ? "/details" : "/";
+}
 
 export interface RouteMeta {
   tabKey: CustomerServiceTabKey;
@@ -36,6 +40,16 @@ export const ROUTE_REGISTRY: Record<CustomerServiceTabKey, RouteMeta> = {
     badgeAr: "مراسلة مباشرة",
     badgeEn: "Direct Messaging",
   },
+  complaints: {
+    tabKey: "complaints",
+    path: "/complaints",
+    titleAr: "تقديم شكوى",
+    titleEn: "Submit a complaint",
+    subtitleAr: "صف ما حدث واختر طريقة التواصل معك. بعد الإرسال، احتفظ بالإيصال الذي يتضمن رقم الشكوى ورقم القيد وتاريخه.",
+    subtitleEn: "Describe what happened and choose how we can contact you. Keep the receipt with your complaint number, registration number and date.",
+    badgeAr: "خدمة العملاء",
+    badgeEn: "Customer service",
+  },
   support: {
     tabKey: "support",
     path: "/customerservice/support",
@@ -63,6 +77,7 @@ export function resolveSourcePath(sourcePath?: string, pathname?: string | null)
 }
 
 export function getRouteMeta(sourcePath: string): RouteMeta {
+  if (sourcePath === "/complaints") return ROUTE_REGISTRY.complaints;
   if (sourcePath.includes("/contact")) return ROUTE_REGISTRY.contact;
   if (sourcePath.includes("/support")) return ROUTE_REGISTRY.support;
   return ROUTE_REGISTRY.hub;
@@ -139,6 +154,9 @@ export function filterTickets(
     }
     if (!normalizedQuery) return true;
     
+    const digits = normalizedQuery.replace(/^#/, "").replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632));
+    if (/^\d+$/.test(digits) && [t.registrationNumber, t.complaintNumber, t.closureNumber]
+      .some(n => n && String(n) === digits.replace(/^0+/, ""))) return true;
     const idMatch = t.id?.toLowerCase().includes(normalizedQuery);
     const questionMatch = t.question?.toLowerCase().includes(normalizedQuery);
     const replyMatch = t.adminReply?.toLowerCase().includes(normalizedQuery);
@@ -153,6 +171,9 @@ export function formatTicketDateTime(dateStr?: string | null, lang: "ar" | "en" 
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return dateStr;
     return d.toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US", {
+      calendar: "gregory",
+      timeZone: "Asia/Riyadh",
+      hour12: true,
       year: "numeric",
       month: "short",
       day: "numeric",

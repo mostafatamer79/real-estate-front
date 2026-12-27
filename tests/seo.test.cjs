@@ -53,8 +53,8 @@ test('section visibility excludes closed sections and absent guarded sections', 
 });
 test('only active valid listings may enter the sitemap', () => {
   const seo = load();
-  assert.equal(seo.isIndexableOffer({ id, isActive: true }), true);
-  for (const offer of [{ id, isActive: false }, { id, isActive: 'true' }, { id: '../wallet', isActive: true }, { id }]) {
+  assert.equal(seo.isIndexableOffer({ id, isActive: true, status: 'published' }), true);
+  for (const offer of [{ id, isActive: true }, { id, isActive: true, status: 'draft' }, { id, isActive: false, status: 'published' }, { id, isActive: 'true' }, { id: '../wallet', isActive: true }, { id }]) {
     assert.equal(seo.isIndexableOffer(offer), false);
   }
 });

@@ -1,0 +1,190 @@
+/* Department layouts are deliberately confined to the internal route boundary. */
+[data-internal-workspace] [data-department] {
+  --department-gap: 1.5rem;
+  min-width: 0;
+}
+[data-internal-workspace] [data-department-header] {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding-block: 0.25rem 1.5rem;
+  margin-block-end: 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+[data-internal-workspace] [data-department-heading-icon] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background: var(--card);
+  color: var(--workspace-chocolate);
+}
+[data-internal-workspace] [data-department-heading-icon] svg { width: 1.375rem; height: 1.375rem; }
+[data-internal-workspace] [data-department-header] h1 { font-size: clamp(1.25rem, 2vw, 1.75rem); font-weight: 650; line-height: 1.5; margin: 0; }
+[data-internal-workspace] [data-department-header] p { font-size: 0.875rem; line-height: 1.8; color: var(--muted-foreground); margin-top: 0.25rem; max-width: 65ch; }
+[data-internal-workspace] [data-department] [data-department-legacy-heading] { display: none; }
+[data-internal-workspace] [data-department] :is(h1, h2, h3, h4, label, th, [role="tab"], button) {
+  letter-spacing: normal;
+  text-transform: none;
+}
+[data-internal-workspace] [data-department] :is(h2, h3, h4) { font-weight: 650; }
+[data-internal-workspace] [data-department] .calm-panel { box-shadow: none !important; }
+[data-internal-workspace] [data-department]:not([data-department="offers"]) > .calm-panel,
+[data-internal-workspace] [data-department]:not([data-department="offers"]) > div > .calm-panel {
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border-radius: 1rem !important;
+}
+/* A consistent shadcn/Radix navigation surface, wrapping into rows on phones. */
+[data-internal-workspace] [data-department] [role="tablist"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 0.375rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: 0.375rem !important;
+  border-radius: 0.875rem !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+[data-internal-workspace] [data-department] [role="tab"] {
+  min-height: 2.75rem;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 600 !important;
+  line-height: 1.5;
+  border-radius: 0.625rem !important;
+  white-space: normal;
+  box-shadow: none !important;
+  transition: color 150ms, background-color 150ms;
+}
+[data-internal-workspace] [data-department] [role="tab"] > span { color: inherit !important; }
+[data-internal-workspace] [data-department] [role="tabpanel"] { margin-top: 1.5rem; }
+[data-internal-workspace] [data-department-tab] {
+  min-height: 2.75rem;
+  border-radius: 0.625rem !important;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: normal;
+  transform: none !important;
+  box-shadow: none !important;
+}
+[data-internal-workspace] .internal-page-root [data-department-tab][aria-pressed="true"] {
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  border-color: var(--primary) !important;
+}
+[data-internal-workspace] [data-property-navigation] { display: block; margin-bottom: 1.5rem; }
+[data-internal-workspace] [data-property-navigation] .property-management-tabs,
+[data-internal-workspace] [data-legal-navigation] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.375rem;
+  width: 100%;
+  padding: 0.375rem;
+  background: var(--muted);
+  border-radius: 0.875rem;
+}
+[data-internal-workspace] [data-legal-navigation] { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 32rem; }
+/* Requests and employees: compact field groups with a clear reading order. */
+[data-internal-workspace] [data-department-form] { display: flex; flex-direction: column; gap: 1.5rem; }
+[data-internal-workspace] [data-department-form] > * { margin-block: 0; }
+[data-internal-workspace] [data-department-form] > .calm-panel {
+  padding: 1.25rem;
+  border-radius: 0.875rem !important;
+  background: var(--card) !important;
+}
+[data-internal-workspace] [data-department-form] :is(label, [data-slot="label"]) { font-size: 0.8125rem; line-height: 1.6; font-weight: 550; }
+[data-internal-workspace] [data-department-form] h3 { font-size: 0.9375rem; margin-bottom: 1rem; }
+[data-internal-workspace] [data-department-form="employees"] label:has(input[type="radio"]:checked) { background: var(--accent); border-color: var(--ring); }
+[data-internal-workspace] [data-department-form="employees"] label:has(input[type="radio"]:focus-visible) { outline: 2px solid var(--ring); outline-offset: 3px; }
+[data-internal-workspace] [data-department-form] :is(button[type="submit"], [data-slot="button"][type="submit"]) {
+  min-height: 2.75rem;
+  align-self: flex-start;
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  border-radius: 0.75rem;
+}
+[data-internal-workspace] [data-department="users"] table :is(th, td) { padding: 0.875rem 1rem; font-size: 0.8125rem; }
+[data-internal-workspace] [data-department="users"] [class~="grid-cols-1"] { gap: 1.25rem; }
+[data-internal-workspace] [data-request-results] > .calm-panel { border-radius: 0.875rem !important; padding: 1.25rem; }
+[data-internal-workspace] [data-request-results] > .calm-panel:hover { border-color: var(--ring) !important; }
+/* Properties retain the actual portfolio actions, images, tenants and reports. */
+[data-internal-workspace] [data-property-portfolio] > .calm-panel:first-child { padding: 0 0 1.25rem; background: transparent !important; border: 0 !important; }
+[data-internal-workspace] [data-property-portfolio] > .calm-panel:first-child h2 { font-size: 1rem; }
+[data-internal-workspace] [data-property-portfolio] > .calm-panel:first-child [data-slot="button"] { background: var(--primary) !important; color: var(--primary-foreground) !important; min-width: 2.75rem; }
+[data-internal-workspace] [data-property-portfolio] > .grid { gap: 1.25rem; }
+[data-internal-workspace] [data-property-portfolio] [data-slot="card"] { transform: none !important; border: 1px solid var(--border) !important; }
+[data-internal-workspace] [data-property-portfolio] [data-slot="card"] h3 { font-size: 1rem; }
+/* Legal: seven readable values rather than seven squeezed desktop cards. */
+[data-internal-workspace] [data-legal-metrics] { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border: 1px solid var(--border); border-radius: 0.875rem; overflow: hidden; }
+[data-internal-workspace] .internal-page-root [data-legal-metrics] > .calm-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1.125rem;
+  border: 0 !important;
+  border-inline-end: 1px solid var(--border) !important;
+  border-bottom: 1px solid var(--border) !important;
+  border-radius: 0 !important;
+}
+[data-internal-workspace] [data-legal-metrics] > .calm-panel > div:first-child { height: 2rem; width: 2rem; background: transparent !important; color: var(--workspace-chocolate); }
+[data-internal-workspace] [data-legal-metrics] > :last-child { grid-column: span 2; }
+[data-internal-workspace] [data-legal-metrics] p:first-child { font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+[data-internal-workspace] [data-legal-metrics] p:last-child { font-size: 0.75rem; line-height: 1.6; letter-spacing: normal; }
+/* Embedded marketing loses its standalone hero and adopts workspace-width tabs. */
+[data-internal-workspace] [data-marketing-workspace] [class~="w-[95vw]"] { width: 100%; max-width: none; }
+[data-internal-workspace] [data-marketing-workspace] [class~="space-y-10"] > :not(:last-child) { margin-bottom: 1.5rem; }
+[data-internal-workspace] [data-marketing-workspace] .calm-panel { border-radius: 1rem !important; }
+[data-internal-workspace] [data-marketing-workspace] :is([class~="text-4xl"], [class~="text-5xl"], [class~="text-6xl"]) { font-size: 1.75rem; line-height: 1.4; }
+[data-internal-workspace] [data-marketing-workspace] table :is(th, td) { padding: 0.875rem 1rem; }
+[data-internal-workspace] [data-marketing-action] { text-align: start; padding: 1.5rem; transform: none !important; }
+[data-internal-workspace] [data-marketing-action] > div:first-child { margin-bottom: 1rem; }
+[data-internal-workspace] [data-marketing-action] > div:first-child > div { width: 2.75rem; height: 2.75rem; background: var(--muted) !important; color: var(--workspace-chocolate); box-shadow: none; }
+[data-internal-workspace] [data-marketing-action] > div:first-child > div svg { width: 1.25rem; height: 1.25rem; }
+[data-internal-workspace] [data-marketing-action] h3 { font-size: 1rem; margin-bottom: 0.5rem; }
+[data-internal-workspace] [data-marketing-action] > div:last-child { margin-top: 1.25rem; font-size: 0.75rem; color: var(--foreground); }
+[data-internal-workspace] [data-marketing-summary] { padding: 1.5rem; gap: 1.5rem; }
+[data-internal-workspace] [data-marketing-summary] > div:first-child svg { color: var(--workspace-chocolate); }
+[data-internal-workspace] [data-marketing-summary] [class~="dark:text-white/40"] { color: var(--muted-foreground); }
+/* Finance preserves every amount/calculation and gives the real summaries room. */
+[data-internal-workspace] [data-finance-workspace] .financial-tabs-list { width: 100%; }
+[data-internal-workspace] [data-finance-metrics] { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; }
+[data-internal-workspace] [data-finance-metrics] .financial-kpi-card { padding: 1.25rem; border-radius: 0.875rem !important; }
+[data-internal-workspace] [data-finance-metrics] .financial-kpi-content { text-align: start; gap: 0.875rem; }
+[data-internal-workspace] [data-finance-metrics] .financial-kpi-content > div:first-child { width: 2.5rem; height: 2.5rem; border: 0; background: var(--muted); }
+[data-internal-workspace] [data-finance-metrics] .financial-kpi-content p { font-size: 0.75rem; line-height: 1.6; letter-spacing: normal; }
+[data-internal-workspace] [data-finance-charts] { gap: 1.25rem; }
+[data-internal-workspace] [data-finance-charts] > .calm-panel { padding: 1.25rem; border-radius: 0.875rem !important; }
+[data-internal-workspace] .internal-page-root [data-finance-income] { background: var(--workspace-chocolate) !important; }
+[data-internal-workspace] [data-finance-workspace] table :is(th, td) { padding: 0.875rem 1rem; font-size: 0.8125rem; }
+[data-internal-workspace] [data-department] [data-kokonut-empty-state] { min-height: 17rem; border-radius: 0.875rem; background: var(--card); }
+[data-internal-workspace] [data-department] [data-kokonut-empty-state] h3 { font-size: 1rem; }
+[data-internal-workspace] [data-department] :is(input, textarea) { caret-color: var(--foreground); }
+[data-internal-workspace] [data-department] ::selection { background: var(--accent); color: var(--accent-foreground); }
+@media (max-width: 767px) {
+  [data-internal-workspace] [data-department-header] { gap: 0.75rem; padding-bottom: 1.25rem; margin-bottom: 1.25rem; }
+  [data-internal-workspace] [data-department-heading-icon] { width: 2.5rem; height: 2.5rem; }
+  [data-internal-workspace] [data-department] [role="tab"] { flex: 1 1 calc(50% - 0.375rem); padding-inline: 0.625rem; }
+  [data-internal-workspace] [data-finance-workspace] [role="tab"] { flex-basis: calc(33.333% - 0.375rem); font-size: 0.75rem; }
+  [data-internal-workspace] [data-property-portfolio] > .calm-panel:first-child > div { align-items: stretch; }
+  [data-internal-workspace] [data-department-form] > .calm-panel { padding: 1rem; }
+  [data-internal-workspace] [data-department-form] button[type="submit"] { width: 100%; }
+  [data-internal-workspace] [data-legal-metrics] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-internal-workspace] [data-finance-metrics] { grid-template-columns: 1fr; }
+  [data-internal-workspace] [data-department="properties"] [class~="p-20"],
+  [data-internal-workspace] [data-department="properties"] [class~="p-10"] { padding: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-internal-workspace] [data-department] [style*="opacity"] { opacity: 1 !important; transform: none !important; }
+}

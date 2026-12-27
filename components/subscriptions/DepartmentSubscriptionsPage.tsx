@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { eligiblePackages } from "@/lib/subscription-departments";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, CreditCard, Eye, Loader2, Shield, Wallet } from "lucide-react";
 import toast from "react-hot-toast";
@@ -10,7 +11,7 @@ import { SaudiRiyalAmount } from "@/components/ui/saudi-riyal";
 
 type DeptSlug = "properties" | "offers" | "orders" | "finance" | "employees";
 
-import { getPackagePrice, type PackageDiscountPeriod } from "@/lib/package-pricing";
+import { getPackagePrice, subscriptionDestination, type PackageDiscountPeriod } from "@/lib/package-pricing";
 
 interface ManagementPackage {
   id: string;
@@ -23,6 +24,8 @@ interface ManagementPackage {
   features?: string[];
   administrations?: string[];
   isActive: boolean;
+  isFree?: boolean;
+  durationDays?: number | null;
 }
 
 interface SubscriptionRecord {
@@ -80,11 +83,12 @@ export default function DepartmentSubscriptionsPage({ deptSlug }: { deptSlug: De
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [packagesRes, subsRes] = await Promise.all([
+      const [packagesRes, subsRes, eligibility] = await Promise.all([
         api.get("/management-packages"),
         subscriptionsApi.findMySubscriptions(),
+        api.get<string[]>("/subscriptions/eligible-departments"),
       ]);
-      setPackages(Array.isArray(packagesRes.data) ? packagesRes.data : []);
+      setPackages(eligibility.data.includes(deptSlug) ? eligiblePackages(Array.isArray(packagesRes.data) ? packagesRes.data : [], eligibility.data) : []);
       const mySubs = Array.isArray(subsRes.data) ? subsRes.data : [];
       setSubscriptions(mySubs.filter((sub: SubscriptionRecord) => sub.departmentSlug === deptSlug));
     } catch (error) {
@@ -111,9 +115,11 @@ export default function DepartmentSubscriptionsPage({ deptSlug }: { deptSlug: De
   const selectedPackage = availablePackages.find((pkg) => pkg.id === formData.packageId);
   const computedAmount = selectedPackage
     ? getPackagePrice(selectedPackage, formData.subscriptionType)
-    : 0;
+    : NaN;
+  const free = computedAmount === 0;
 
   const handleCreate = async () => {
+    if (creating || !Number.isFinite(computedAmount)) return;
     if (!formData.packageId) {
       toast.error("اختر الباقة أولاً");
       return;
@@ -125,15 +131,20 @@ export default function DepartmentSubscriptionsPage({ deptSlug }: { deptSlug: De
         packageId: formData.packageId,
         departmentSlug: deptSlug,
         subscriptionType: formData.subscriptionType,
-        amount: computedAmount,
         startDate: formData.startDate,
-        paymentMethod: "مدى",
+        paymentMethod: computedAmount === 0 ? undefined : "مدى",
         notes: formData.notes || undefined,
       });
 
-      toast.success("تم إنشاء الاشتراك وتحويلك إلى المحفظة");
-      await fetchData();
-      router.push(`/wallet?subscription=${response.data.id}`);
+      const destination = subscriptionDestination(response.data);
+      if (!destination) throw new Error("Invalid subscription response");
+      if (destination === "/profile") {
+        toast.success("اشتراكك نشط الآن");
+        router.replace(destination);
+      } else {
+        toast.success("أكمل الدفع من المحفظة");
+        router.push(destination);
+      }
     } catch (error: any) {
       console.error("Failed to create department subscription:", error);
       toast.error(error?.response?.data?.message || "فشل إنشاء الاشتراك");
@@ -152,7 +163,7 @@ export default function DepartmentSubscriptionsPage({ deptSlug }: { deptSlug: De
               {DEPT_LABELS[deptSlug]}
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-950">الباقات المتاحة</h1>
-            <p className="text-sm font-bold text-muted-foreground dark:text-slate-500">اختر باقة الإدارة ثم أكمل الدفع من المحفظة، ويمكنك استعراض خصائص القسم بدون إنشاء أي بيانات.</p>
+            <p className="text-sm font-bold text-muted-foreground dark:text-slate-500">اختر باقة الإدارة. الباقة المجانية تتفعّل فورًا، ويمكنك معاينة خصائص القسم قبل الاشتراك.</p>
           </div>
           <div className="flex items-center gap-3">
             <button
@@ -202,7 +213,7 @@ export default function DepartmentSubscriptionsPage({ deptSlug }: { deptSlug: De
                       </div>
                       {isSelected && <CheckCircle2 className="w-5 h-5 text-slate-900 shrink-0" />}
                     </div>
-                    <div className="text-xl sm:text-2xl font-black text-slate-900 mb-3"><SaudiRiyalAmount amount={amount} locale="ar-SA" /></div>
+                    <div className="text-xl sm:text-2xl font-black text-slate-900 mb-3">{amount === 0 ? "مجانية" : Number.isFinite(amount) ? <SaudiRiyalAmount amount={amount} locale="ar-SA" /> : "غير متاح"}{pkg.durationDays && <small> · {pkg.durationDays} يوم</small>}</div>
                     <div className="space-y-2">
                       {(pkg.features || []).slice(0, 4).map((feature, index) => (
                         <div key={index} className="text-sm text-slate-600 font-bold flex items-center gap-2">
@@ -245,7 +256,8 @@ export default function DepartmentSubscriptionsPage({ deptSlug }: { deptSlug: De
             <label className="text-xs font-black text-muted-foreground dark:text-slate-500">تاريخ البداية</label>
             <input
               type="date"
-              value={formData.startDate}
+              disabled={free}
+              value={free ? new Date().toISOString().slice(0, 10) : formData.startDate}
               onChange={(e) => setFormData((prev) => ({ ...prev, startDate: e.target.value }))}
               className="w-full h-12 rounded-xl border border px-4 text-sm font-bold outline-none focus:border-border focus:dark:border-slate-900"
             />
@@ -263,18 +275,18 @@ export default function DepartmentSubscriptionsPage({ deptSlug }: { deptSlug: De
 
           <div className="calm-panel rounded-2xl bg-muted border border p-4 space-y-2">
             <div className="text-xs font-black text-muted-foreground dark:text-slate-500">الإجمالي الحالي</div>
-            <div className="text-xl sm:text-3xl font-black text-slate-950"><SaudiRiyalAmount amount={computedAmount} locale="ar-SA" /></div>
-            <div className="text-xs font-bold text-muted-foreground dark:text-slate-400">سيتم إنشاء الاشتراك بحالة معلّق ثم تحويلك إلى المحفظة لإتمام الدفع.</div>
+            <div className="text-xl sm:text-3xl font-black text-slate-950">{free ? "مجانية" : Number.isFinite(computedAmount) ? <SaudiRiyalAmount amount={computedAmount} locale="ar-SA" /> : "—"}</div>
+            <div className="text-xs font-bold text-muted-foreground dark:text-slate-400">{free ? "يبدأ الاشتراك اليوم دون فاتورة أو دفع." : selectedPackage ? "أكمل الدفع في المحفظة لتفعيل الاشتراك." : "اختر الباقة لعرض التفاصيل."}</div>
           </div>
 
           <button
             type="button"
             onClick={handleCreate}
-            disabled={creating || !formData.packageId}
+            disabled={creating || !selectedPackage || !Number.isFinite(computedAmount)}
             className="w-full h-12 rounded-xl bg-card dark:bg-slate-900 text-foreground dark:text-white font-black text-sm hover:bg-black disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
-            {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
-            اشترك وانتقل للدفع
+            {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : free ? <CheckCircle2 className="h-4 w-4" /> : <CreditCard className="w-4 h-4" />}
+            {free ? "تفعيل مجاني" : selectedPackage ? "اشترك وانتقل للدفع" : "اختر باقة"}
           </button>
         </div>
       </div>
@@ -299,7 +311,7 @@ export default function DepartmentSubscriptionsPage({ deptSlug }: { deptSlug: De
                   }`}>
                     {sub.status}
                   </span>
-                  {sub.status === "معلق" && (
+                  {sub.status === "معلق" && Number(sub.amount) > 0 && (
                     <button
                       onClick={() => router.push(`/wallet?subscription=${sub.id}`)}
                       className="h-10 px-4 rounded-xl border border hover:bg-card text-slate-700 text-xs font-black"

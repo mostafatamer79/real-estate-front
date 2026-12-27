@@ -66,7 +66,7 @@ export interface CreateOfferDto {
   views?: number;
 }
 
-export interface UpdateOfferDto extends Partial<CreateOfferDto> {}
+export type UpdateOfferDto = Partial<CreateOfferDto>;
 
 export interface Offer extends CreateOfferDto {
   id: string;
@@ -299,9 +299,9 @@ export interface CreateSubscriptionDto {
     employeeSeats?: number;
     subscriptionType: string;
     customPeriodMonths?: number;
-    amount: number;
+    amount?: number;
     startDate: string;
-    paymentMethod: string;
+    paymentMethod?: string;
     notes?: string;
     paymentReference?: string;
 }
@@ -331,7 +331,7 @@ export interface Subscription {
     amount: number;
     startDate: string;
     endDate: string;
-    paymentMethod: string;
+    paymentMethod?: string | null;
     status: string;
     notes?: string;
     paymentReference?: string;

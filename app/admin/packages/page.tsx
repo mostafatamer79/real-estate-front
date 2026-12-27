@@ -7,7 +7,7 @@ import { Plus, Edit2, Trash2, Check, X, Loader2, ArrowRight } from "lucide-react
 import { useLanguage } from "@/context/LanguageContext";
 import { motion, AnimatePresence } from "framer-motion";
 import api from "@/lib/api";
-import type { PackageDiscountPeriod } from "@/lib/package-pricing";
+import { getPackagePrice, type PackageDiscountPeriod } from "@/lib/package-pricing";
 import toast from "react-hot-toast";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog-provider";
 
@@ -24,6 +24,8 @@ interface ManagementPackage {
   employeeSeatMonthlyPrice?: number;
   employeeSeatYearlyPrice?: number;
   isActive: boolean;
+  isFree?: boolean;
+  durationDays?: number | null;
 }
 
 const AVAILABLE_ADMINISTRATIONS = [
@@ -55,6 +57,7 @@ export default function AdminPackagesPage() {
   const router = useRouter();
   const isRtl = language === "ar";
   const [packages, setPackages] = useState<ManagementPackage[]>([]);
+  const [makingFree, setMakingFree] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPackage, setEditingPackage] = useState<ManagementPackage | null>(null);
@@ -73,6 +76,8 @@ export default function AdminPackagesPage() {
     departmentPrices: emptyDepartmentPrices(),
     employeeSeatMonthlyPrice: "",
     employeeSeatYearlyPrice: "",
+    isFree: false,
+    durationDays: "",
     isActive: true
   });
 
@@ -116,6 +121,8 @@ export default function AdminPackagesPage() {
         departmentPrices: { ...emptyDepartmentPrices(), ...(pkg.departmentPrices || {}) },
         employeeSeatMonthlyPrice: pkg.employeeSeatMonthlyPrice?.toString() || "",
         employeeSeatYearlyPrice: pkg.employeeSeatYearlyPrice?.toString() || "",
+        isFree: Boolean(pkg.isFree),
+        durationDays: pkg.durationDays?.toString() ?? "",
         isActive: pkg.isActive
       });
     } else {
@@ -131,6 +138,8 @@ export default function AdminPackagesPage() {
         departmentPrices: emptyDepartmentPrices(),
         employeeSeatMonthlyPrice: "",
         employeeSeatYearlyPrice: "",
+        isFree: false,
+        durationDays: "",
         isActive: true
       });
     }
@@ -145,8 +154,10 @@ export default function AdminPackagesPage() {
         description: formData.description,
         administrations: formData.administrations,
         isActive: formData.isActive,
-        yearlyPrice: parseFloat(formData.yearlyPrice),
-        monthlyPrice: parseFloat(formData.monthlyPrice),
+        isFree: formData.isFree,
+        durationDays: formData.durationDays ? Number(formData.durationDays) : null,
+        yearlyPrice: Number(formData.yearlyPrice),
+        monthlyPrice: Number(formData.monthlyPrice),
         discount: parseFloat(formData.discount),
         discountPeriod: formData.discountPeriod,
       };
@@ -163,6 +174,24 @@ export default function AdminPackagesPage() {
     } catch (error) {
       console.error("Error saving package:", error);
       toast.error(t('admin.packages.saveError'));
+    }
+  };
+
+  const makeAllFree = async () => {
+    if (makingFree || !await confirmDialog({
+      title: isRtl ? "جعل جميع الباقات الحالية مجانية للاشتراكات الجديدة مع حفظ الأسعار؟" : "Make all current packages free for new subscriptions and keep saved prices?",
+      confirmLabel: isRtl ? "جعل الكل مجانيًا" : "Make all free",
+      cancelLabel: isRtl ? "إلغاء" : "Cancel",
+    })) return;
+    setMakingFree(true);
+    try {
+      await api.patch("/management-packages/make-all-free");
+      toast.success(t("admin.packages.saveSuccess"));
+      await fetchPackages();
+    } catch {
+      toast.error(t("admin.packages.saveError"));
+    } finally {
+      setMakingFree(false);
     }
   };
 
@@ -269,6 +298,11 @@ export default function AdminPackagesPage() {
             <ArrowRight className={`h-4 w-4 ${isRtl ? "" : "rotate-180"}`} />
             <span>{isRtl ? "العودة للاشتراكات" : "Back to subscriptions"}</span>
           </Link>
+          <button type="button" onClick={makeAllFree}
+            disabled={makingFree || !packages.some(pkg => !pkg.isFree)}
+            className="rounded-xl border px-4 py-2 font-bold hover:bg-muted disabled:opacity-50">
+            {isRtl ? "جعل كل الباقات مجانية" : "Make all packages free"}
+          </button>
           <button
             onClick={() => handleOpenModal()}
             className="flex items-center gap-2 bg-card dark:bg-slate-900 text-foreground dark:text-white px-4 py-2 rounded-xl hover:bg-muted hover:dark:bg-slate-800 transition-colors"
@@ -315,20 +349,23 @@ export default function AdminPackagesPage() {
                 <div>
                   <h3 className="text-lg font-bold text-gray-900">{pkg.name}</h3>
                   <div className="mt-1 space-y-1">
+                      {pkg.durationDays && <p className="text-sm">{pkg.durationDays} {isRtl ? "يوم" : "days"}</p>}
+                      {pkg.isFree ? <p className="font-bold text-emerald-700">{isRtl ? "مجانية" : "Free"}</p> : <>
                       <p className="text-xl font-black text-blue-600">
-                          {pkg.yearlyPrice} <span className="text-xs font-normal text-muted-foreground dark:text-gray-500">{t('admin.packages.currencyPerYear')}</span>
+                          {getPackagePrice(pkg, "سنوي")} <span className="text-xs font-normal text-muted-foreground dark:text-gray-500">{t('admin.packages.currencyPerYear')}</span>
                       </p>
                       <p className="text-sm font-bold text-gray-700">
-                          {pkg.monthlyPrice} <span className="text-xs font-normal text-muted-foreground dark:text-gray-500">{t('admin.packages.currencyPerMonth')}</span>
+                          {getPackagePrice(pkg, "شهري")} <span className="text-xs font-normal text-muted-foreground dark:text-gray-500">{t('admin.packages.currencyPerMonth')}</span>
                       </p>
                       {pkg.discount > 0 && (
                           <span className="inline-block bg-green-100 text-green-700 text-xs px-2 py-0.5 rounded-md font-medium">
                               {pkg.discount}% {t('admin.packages.discount')} · {pkg.discountPeriod === 'yearly' ? (isRtl ? 'سنوي فقط' : 'Yearly only') : pkg.discountPeriod === 'monthly' ? (isRtl ? 'شهري فقط' : 'Monthly only') : (isRtl ? 'شهري وسنوي' : 'Monthly and yearly')}
                           </span>
                       )}
+                      </>}
                   </div>
                 </div>
-                <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex gap-2">
                   <button onClick={() => handleOpenModal(pkg)} className="p-2 hover:bg-muted rounded-lg text-gray-600">
                     <Edit2 className="w-4 h-4" />
                   </button>
@@ -481,12 +518,28 @@ export default function AdminPackagesPage() {
                                 placeholder={t('admin.packages.form.namePlaceholder')}
                             />
                         </div>
+                        <label className="flex items-center gap-3 text-sm font-bold">
+                          <input type="checkbox" checked={formData.isFree}
+                            onChange={e => setFormData({...formData, isFree: e.target.checked})} />
+                          {isRtl ? "باقة مجانية مع الاحتفاظ بالأسعار" : "Free package, keep saved prices"}
+                        </label>
+                        <label className="block space-y-2 text-sm font-medium">
+                          <span>{isRtl ? "مدة ثابتة بالأيام (اختياري)" : "Fixed duration in days (optional)"}</span>
+                          <input type="number" min="1" max="36500" value={formData.durationDays}
+                            onChange={e => setFormData({...formData, durationDays: e.target.value})}
+                            className="w-full rounded-xl border p-3" />
+                          <span className="block text-xs text-muted-foreground">
+                            {isRtl ? "تطبق على الخيارين. اتركها فارغة لاستخدام شهر أو سنة حسب الاختيار." : "Applies to both options. Leave blank for the chosen month or year."}
+                          </span>
+                        </label>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <label className="text-sm font-medium text-gray-700">{t('admin.packages.form.yearlyPrice')}</label>
                                 <input
                                     type="number"
-                                    required
+                                    required={!formData.isFree}
+                                    disabled={formData.isFree}
+                                    step="0.01"
                                     min="0"
                                     value={formData.yearlyPrice}
                                     onChange={(e) => setFormData({...formData, yearlyPrice: e.target.value})}
@@ -498,7 +551,9 @@ export default function AdminPackagesPage() {
                                 <label className="text-sm font-medium text-gray-700">{t('admin.packages.form.monthlyPrice')}</label>
                                 <input
                                     type="number"
-                                    required
+                                    required={!formData.isFree}
+                                    disabled={formData.isFree}
+                                    step="0.01"
                                     min="0"
                                     value={formData.monthlyPrice}
                                     onChange={(e) => setFormData({...formData, monthlyPrice: e.target.value})}
@@ -514,6 +569,7 @@ export default function AdminPackagesPage() {
                                 required
                                 min="0"
                                 max="100"
+                                step="0.01"
                                 value={formData.discount}
                                 onChange={(e) => setFormData({...formData, discount: e.target.value})}
                                 className="w-full p-3 rounded-xl border border focus:ring-2 focus:ring-blue-500 outline-none"

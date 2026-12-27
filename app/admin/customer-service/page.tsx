@@ -21,6 +21,9 @@ import { useConfirmDialog } from "@/components/ui/confirm-dialog-provider";
 import { CheckCircle2, Plus, RefreshCcw, Trash2, Pencil, FolderPlus, MessageCircleQuestion, ChevronUp, ChevronDown, GripVertical, Send, Mail, MessageSquare } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { formatTicketDateTime } from "@/lib/redesign-chat04-support";
+import { TicketReferences } from "@/components/customer-service/TicketReferences";
+import { ComplaintPolicy } from "@/components/customer-service/ComplaintPolicy";
 import AdminOpinionsPage from "../opinions/page";
 
 type TabKey = "faqs" | "feedback" | "opinions" | "chat";
@@ -54,7 +57,7 @@ export default function AdminCustomerServicePage() {
     }
   };
 
-  const [tab, setTab] = useState<TabKey>("faqs");
+  const [tab, setTab] = useState<TabKey>("feedback");
 
   const [categories, setCategories] = useState<CustomerServiceFaqCategory[]>([]);
   const [faqs, setFaqs] = useState<CustomerServiceFaq[]>([]);
@@ -291,7 +294,11 @@ export default function AdminCustomerServicePage() {
   const [dragFaqId, setDragFaqId] = useState<string | null>(null);
 
   const updateFeedbackStatus = async (id: string, status: "new" | "resolved") => {
-    await customerServiceFeedbackApi.updateStatus(id, status);
+    try {
+      await customerServiceFeedbackApi.updateStatus(id, status);
+    } catch {
+      toast.error(isRtl ? "تعذّر الإغلاق. راجع آخر رد وحاول مجددًا." : "Could not close. Check the latest reply and retry.");
+    }
     await loadFeedback();
   };
 
@@ -421,7 +428,7 @@ export default function AdminCustomerServicePage() {
               fontFamily: settings.csFontFamily || undefined,
             }}
           >
-            {t("admin.customer_service.tabs.feedback") || (isRtl ? "الاستفسارات" : "Inquiries")}
+            {isRtl ? "الشكاوى والاستفسارات" : "Complaints and inquiries"}
           </Button>
           <Button 
             type="button" 
@@ -934,6 +941,12 @@ export default function AdminCustomerServicePage() {
           }}
         >
           <CardContent className="p-3 sm:p-6 space-y-4">
+            <details className="rounded-xl border p-4">
+              <summary className="cursor-pointer text-sm font-black">
+                {isRtl ? "تعديل آلية معالجة الشكاوى ومدة الرد" : "Edit complaint handling and response time"}
+              </summary>
+              <ComplaintPolicy ar={isRtl} editable />
+            </details>
             <div className="flex items-center justify-between gap-3">
               <div className="font-black" style={{ color: settings.csTextColor || undefined }}>{t("admin.customer_service.customerFeedback") || (isRtl ? "رسائل العملاء" : "Customer Feedback")}</div>
               <Button type="button" variant="outline" className="h-9 rounded-xl" onClick={loadFeedback} disabled={loadingFeedback}>
@@ -959,6 +972,7 @@ export default function AdminCustomerServicePage() {
                       <div className="space-y-1">
                         <div className="font-black" style={{ color: settings.csTextColor || undefined }}>
                           {m.name}{" "}
+                          <TicketReferences ticket={m} ar={isRtl} />
                           <span className={`text-[10px] font-black uppercase tracking-widest ml-2 ${statusClass(m.status)}`}>
                             {statusLabel(m.status)}
                           </span>
@@ -968,7 +982,7 @@ export default function AdminCustomerServicePage() {
                           {m.email && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-muted/60 px-2 py-0.5 text-[10px] font-black text-slate-700">
                               <Mail className="h-3 w-3" />
-                              {isRtl ? "يرسل بريد مع الرد" : "Email on reply"}
+                              {isRtl ? "البريد الإلكتروني" : "Email"}
                             </span>
                           )}
                         </div>
@@ -993,8 +1007,9 @@ export default function AdminCustomerServicePage() {
                           </Button>
                         )}
                         {m.status !== "resolved" && (
-                          <Button type="button" variant="outline" className="h-9 rounded-xl" onClick={() => updateFeedbackStatus(m.id, "resolved")} title={isRtl ? "وضع تم الحل" : "Mark resolved"}>
+                          <Button type="button" variant="outline" className="h-9 rounded-xl" disabled={m.type === "complaint" && m.status !== "replied"} onClick={() => updateFeedbackStatus(m.id, "resolved")} title={isRtl ? "وضع تم الحل" : "Mark resolved"}>
                             <CheckCircle2 className="w-4 h-4" />
+                            {isRtl ? "إغلاق" : "Close"}
                           </Button>
                         )}
                         <Button
@@ -1038,7 +1053,7 @@ export default function AdminCustomerServicePage() {
                         >
                           {m.adminReply}
                         </div>
-                        {m.adminRepliedAt && <div className="mt-2 text-[10px] font-black text-muted-foreground dark:text-slate-500">{new Date(m.adminRepliedAt).toLocaleString(isRtl ? "ar-SA" : "en-US")}</div>}
+                        {m.adminRepliedAt && <div className="mt-2 text-[10px] font-black text-muted-foreground dark:text-slate-500">{formatTicketDateTime(m.adminRepliedAt, isRtl ? "ar" : "en")}</div>}
                       </div>
                     )}
                     {m.userReply && (
@@ -1054,10 +1069,10 @@ export default function AdminCustomerServicePage() {
                         >
                           {m.userReply}
                         </div>
-                        {m.userRepliedAt && <div className="mt-2 text-[10px] font-black opacity-45">{new Date(m.userRepliedAt).toLocaleString(isRtl ? "ar-SA" : "en-US")}</div>}
+                        {m.userRepliedAt && <div className="mt-2 text-[10px] font-black opacity-45">{formatTicketDateTime(m.userRepliedAt, isRtl ? "ar" : "en")}</div>}
                       </div>
                     )}
-                    <div className="calm-panel rounded-2xl border border bg-card/40 p-3">
+                    {m.status !== "resolved" && <div className="calm-panel rounded-2xl border border bg-card/40 p-3">
                       <Label className="mb-2 block text-[10px] font-black uppercase tracking-widest text-muted-foreground dark:text-slate-500">
                         {isRtl ? "اكتب رد الإدارة" : "Admin reply"}
                       </Label>
@@ -1065,7 +1080,7 @@ export default function AdminCustomerServicePage() {
                         value={replyDrafts[m.id] ?? ""}
                         onChange={(event) => setReplyDrafts((current) => ({ ...current, [m.id]: event.target.value }))}
                         className="min-h-24 rounded-xl bg-card text-sm font-bold"
-                        placeholder={isRtl ? "اكتب الرد الذي سيظهر للعميل ويرسل للبريد إن وجد..." : "Write the reply shown to the customer and emailed if available..."}
+                        placeholder={isRtl ? "اكتب الرد الذي سيظهر للعميل..." : "Write the reply shown to the customer..."}
                       />
                       <div className="mt-3 flex justify-end">
                         <Button
@@ -1078,7 +1093,7 @@ export default function AdminCustomerServicePage() {
                           {replyingFeedbackId === m.id ? (isRtl ? "جار الإرسال" : "Sending") : (isRtl ? "إرسال الرد" : "Send reply")}
                         </Button>
                       </div>
-                    </div>
+                    </div>}
                   </div>
                 ))}
               </div>

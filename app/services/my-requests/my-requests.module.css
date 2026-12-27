@@ -35,7 +35,7 @@
   position: relative;
   width: 100%;
   min-height: 100dvh;
-  background-color: var(--mr-bg) !important;
+  background-color: transparent !important;
   color: var(--mr-ink) !important;
   box-sizing: border-box;
 }

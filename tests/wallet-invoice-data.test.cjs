@@ -23,3 +23,13 @@ test('linked service details fill customer fields without replacing financial in
  const {mapWalletInvoice}=load();const result=mapWalletInvoice({id:'financial-invoice',amount:'105',raw:{amount:100,total:105,tax:0,serviceFee:5,serviceRequest:{id:'request',clientName:'عميل',phone:'0500000000',city:'الرياض',district:'النرجس',serviceType:'تصوير',category:'marketing',quantity:2,price:50}}});
  assert.equal(result.id,'financial-invoice');assert.equal(result.clientName,'عميل');assert.equal(result.phone,'0500000000');assert.equal(result.city,'الرياض');assert.equal(result.district,'النرجس');assert.equal(result.quantity,2);assert.equal(result.price,50);assert.equal(result.serviceType,'تصوير');assert.equal(result.financialSummary.total,105);
 });
+
+test('only outstanding positive charges can be paid from wallet or invoice details', () => {
+  const { canPayInvoice } = load();
+  const item = { id:'s', amount:'12', originalStatus:'معلق', isSubscription:true };
+  assert.equal(canPayInvoice(item), true);
+  for (const amount of ['0', '0.00', 'bad', '-1']) assert.equal(canPayInvoice({...item,amount}), false);
+  for (const originalStatus of ['نشط','ملغي','منتهي']) assert.equal(canPayInvoice({...item,originalStatus}), false);
+  assert.equal(canPayInvoice({id:'i', raw:{total:0, amount:20}, amount:'20', originalStatus:'unpaid'}), false);
+  assert.equal(canPayInvoice({id:'i', raw:{total:'25'}, originalStatus:'unpaid'}), true);
+});

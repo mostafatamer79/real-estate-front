@@ -339,43 +339,37 @@ test('resolveCustomQuoteGate permits submission when prices and selections are f
   assert.equal(gateHrValid.blockReason, null);
 });
 
-test('page integration integrates pricing status, quote helper, retry recovery, and blocks invalid submit', () => {
+test('public package quotes distinguish unavailable and free pricing and use server confirmation', () => {
   const pageSource = fs.readFileSync(
     path.join(__dirname, '../app/subscriptions/new/page.tsx'),
     'utf8'
   );
 
-  // 1. Helper integration
-  assert.match(pageSource, /import\s*\{[^}]*buildCustomQuote[^}]*\}\s*from\s*["']@\/lib\/redesign-subscription-quote["']/);
-  assert.match(pageSource, /import\s*\{[^}]*resolveCustomQuoteGate[^}]*\}\s*from\s*["']@\/lib\/redesign-subscription-quote["']/);
-  assert.match(pageSource, /buildCustomQuote\s*\(/);
-  assert.match(pageSource, /resolveCustomQuoteGate\s*\(/);
-
-  // 2. Explicit pricing status tracking (not conflated with 0s)
-  assert.match(pageSource, /pricingStatus/);
-  assert.match(pageSource, /useState<\s*PricingStatus\s*>\s*\(\s*["']loading["']\s*\)/);
-  assert.doesNotMatch(pageSource, /emptyGlobalPricing/);
-
-  // 3. Retry / recovery mechanism
-  assert.match(pageSource, /retryPricing/);
+  // Department pricing is admin-only. Customers select eligible, ready-made plans.
+  assert.match(pageSource, /getPackagePrice\(selectedPackage, subscriptionType\)/);
+  assert.match(pageSource, /Number\.isFinite\(amount\) \? amount : null/);
+  assert.match(pageSource, /const free = computedAmount === 0/);
+  assert.doesNotMatch(pageSource, /emptyGlobalPricing|amount: computedAmount/);
+  assert.match(pageSource, /subscriptionDestination\(response\.data\)/);
+  assert.match(pageSource, /packagesError/);
+  assert.match(pageSource, /fetchData/);
   assert.match(pageSource, /RotateCcw/);
 
-  // 4. Submit button disabled when quote cannot submit or amount is null, with mutex protection
+  // Submit button disabled when quote cannot submit or amount is null, with mutex protection
   assert.match(pageSource, /isSubmitDisabled/);
   assert.match(pageSource, /computedAmount\s*===\s*null/);
   assert.match(pageSource, /disabled=\{isSubmitDisabled\}/);
   assert.match(pageSource, /if\s*\(creating\)\s*return;/);
 
-  // 5. Preserves existing preview contract and custom option invariant
+  // Preserves existing preview contract and custom option invariant
   assert.match(pageSource, /packageAdministrations=\{previewPackage\?\.administrations\}/);
   assert.doesNotMatch(pageSource, />\s*اشتراك مخصص\s*<\/button>/);
 
-  // 6. Scoped CSS module and architectural artwork integration
+  // Scoped CSS module and package summary
   assert.match(pageSource, /import\s+styles\s+from\s+["']\.\/subscription-redesign\.module\.css["']/);
   assert.match(pageSource, /styles\.subscriptionPage/);
   assert.match(pageSource, /styles\.packageGrid/);
-  assert.match(pageSource, /styles\.departmentFieldset/);
+  assert.match(pageSource, /styles\.quoteSelectionChips/);
   assert.match(pageSource, /styles\.quoteSection/);
-  assert.match(pageSource, /\/artworks\/chat05-subscriptions-arch\.svg/);
 });
 

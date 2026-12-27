@@ -1,16 +1,19 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import ComingSoonOverlay from "@/components/ComingSoonOverlay";
 import { useLanguage } from "@/context/LanguageContext";
+import { useAuth } from "@/hooks/useAuth";
+import { customerServiceHomeHref } from "@/lib/redesign-chat04-support";
 import { useSectionGuard } from "@/hooks/useSectionGuard";
 import { useSettings } from "@/context/SettingsContext";
 import { customerServiceFaqApi, customerServiceFaqCategoryApi, type CustomerServiceFaq, type CustomerServiceFaqCategory } from "@/lib/api";
-import { buildFaqSections, safeNavigateBack, type FaqSectionOutput } from "@/lib/redesign-chat11-content";
+import { buildFaqSections, type FaqSectionOutput } from "@/lib/redesign-chat11-content";
 import {
   ArrowRight,
   BadgeDollarSign,
@@ -29,10 +32,13 @@ import {
 
 export default function CustomerServiceFaqPage() {
   const router = useRouter();
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { language } = useLanguage();
   const { isOpen, message, isAdmin } = useSectionGuard("customerservice");
   const { settings } = useSettings();
   const isAr = language === "ar";
+  const cardColor = settings.isDark ? undefined : settings.csCardBg;
+  const pageColor = settings.isDark ? undefined : settings.csBg;
 
   const categoryIcons: Record<string, React.ElementType> = {
     "أسئلة عامة": HelpCircle,
@@ -57,7 +63,7 @@ export default function CustomerServiceFaqPage() {
   const [faqsError, setFaqsError] = useState<string | null>(null);
 
   const handleGoBack = () => {
-    safeNavigateBack(router, "/customerservice");
+    router.push("/customerservice");
   };
 
   const refreshFaqs = useCallback(async () => {
@@ -106,14 +112,14 @@ export default function CustomerServiceFaqPage() {
       className="calm-page calm-screen min-h-screen bg-background dark:bg-slate-950 text-foreground dark:text-white pb-16 overflow-x-hidden"
       dir={isAr ? "rtl" : "ltr"}
       style={{
-        backgroundColor: settings.csBg || undefined,
+        backgroundColor: pageColor,
         fontSize: settings.csFontSize ? `${settings.csFontSize}px` : undefined,
       }}
     >
       {/* Top Header Section */}
       <section
-        className="calm-panel bg-card dark:bg-slate-900/80 border-b border-border dark:border-white/10 mb-8 sm:mb-12 p-6 sm:p-10 rounded-b-[1.75rem] shadow-sm relative overflow-hidden"
-        style={{ backgroundColor: settings.csCardBg || undefined }}
+        className="calm-panel mx-auto max-w-6xl bg-card dark:bg-slate-900/80 border-b border-border dark:border-white/10 mb-8 sm:mb-12 p-6 sm:p-10 rounded-b-[1.75rem] shadow-sm relative overflow-hidden"
+        style={{ backgroundColor: cardColor }}
       >
         <div className="max-w-6xl mx-auto px-2 sm:px-4 relative z-10">
           <button
@@ -124,6 +130,12 @@ export default function CustomerServiceFaqPage() {
             {isAr ? <ArrowRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
             <span>{isAr ? "العودة لخدمة العملاء" : "Back to customer service"}</span>
           </button>
+          {!authLoading && (
+            <Link href={customerServiceHomeHref(isAuthenticated)} className="ms-3 inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-[#205a89] hover:underline dark:text-[#a7d8ff]">
+              {isAr ? <ArrowRight aria-hidden size={16} /> : <ChevronLeft aria-hidden size={16} />}
+              {isAr ? "العودة للرئيسية" : "Back to home"}
+            </Link>
+          )}
 
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
             <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight leading-tight text-foreground dark:text-white">
@@ -144,7 +156,7 @@ export default function CustomerServiceFaqPage() {
           {/* Header Controls */}
           <div className="flex items-center justify-between gap-4">
             <h2 className="text-base sm:text-lg font-black text-foreground dark:text-white flex items-center gap-2.5">
-              <div className="calm-panel p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shadow-sm">
+              <div className="calm-panel p-2 rounded-xl bg-[#dcebf7] text-[#205a89] dark:bg-[#203a54] dark:text-[#a7d8ff] border border-[#649ac2]/30 shadow-sm">
                 <HelpCircle className="w-4 h-4" />
               </div>
               <span>{isAr ? "دليل الأسئلة والإجابات" : "Questions & Answers Directory"}</span>
@@ -182,8 +194,8 @@ export default function CustomerServiceFaqPage() {
 
           {/* FAQ Accordion List or Loading / Empty States */}
           <div
-            className="calm-panel p-4 sm:p-8 md:p-10 rounded-[1.5rem] bg-card/60 dark:bg-card/5 border border-border dark:border-white/10 shadow-sm space-y-6"
-            style={{ backgroundColor: settings.csCardBg ? `${settings.csCardBg}99` : undefined }}
+            className="calm-panel p-4 sm:p-8 md:p-10 rounded-[1.5rem] bg-card dark:bg-slate-900/80 border border-border dark:border-white/10 shadow-sm space-y-6"
+            style={{ backgroundColor: cardColor }}
           >
             {faqsLoading ? (
               /* Localized Loading Skeleton */
@@ -191,7 +203,7 @@ export default function CustomerServiceFaqPage() {
                 {[1, 2, 3, 4].map((i) => (
                   <div
                     key={i}
-                    className="p-5 rounded-2xl border border-border dark:border-white/10 bg-muted/40 dark:bg-white/5 space-y-3"
+                    className="p-5 rounded-2xl border border-border dark:border-white/10 bg-[#edf4fb] dark:bg-[#16293d] space-y-3"
                   >
                     <div className="h-5 w-48 bg-muted dark:bg-white/10 rounded-md" />
                     <div className="h-4 w-full bg-muted/60 dark:bg-white/5 rounded-md" />
@@ -201,7 +213,7 @@ export default function CustomerServiceFaqPage() {
             ) : !faqsError && faqSections.length === 0 ? (
               /* Published Honest Empty State - Never falls back silently to Arabic hardcoded data */
               <div className="py-12 px-4 text-center space-y-3">
-                <div className="w-14 h-14 mx-auto rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/20 mb-2">
+                <div className="w-14 h-14 mx-auto rounded-full bg-[#dcebf7] text-[#205a89] dark:bg-[#203a54] dark:text-[#a7d8ff] flex items-center justify-center border border-[#649ac2]/30 mb-2">
                   <HelpCircle className="w-7 h-7" />
                 </div>
                 <h3 className="text-base sm:text-lg font-black text-foreground dark:text-white">
@@ -215,8 +227,8 @@ export default function CustomerServiceFaqPage() {
                 <div className="pt-4">
                   <button
                     type="button"
-                    onClick={() => router.push("/customerservice")}
-                    className="py-2.5 px-6 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs uppercase tracking-wider transition-all"
+                    onClick={() => router.push("/customerservice/support")}
+                    className="py-2.5 px-6 rounded-xl bg-[#205a89] hover:bg-[#153f62] !text-white font-black text-xs uppercase tracking-wider transition-all"
                   >
                     {isAr ? "التواصل مع الدعم الفني" : "Contact Support"}
                   </button>
@@ -231,19 +243,19 @@ export default function CustomerServiceFaqPage() {
                     <AccordionItem
                       key={idx}
                       value={`section-${idx}`}
-                      className="border border-border dark:border-white/10 rounded-2xl px-4 sm:px-6 transition-all hover:border-amber-500/30 bg-muted/30 dark:bg-white/[0.02]"
-                      style={{ backgroundColor: settings.csCardBg || undefined }}
+                      className="border border-border dark:border-white/10 rounded-2xl px-4 sm:px-6 transition-all hover:border-[#649ac2] bg-[#edf4fb] dark:bg-[#16293d]"
+                      style={{ backgroundColor: cardColor }}
                     >
                       <AccordionTrigger
                         className="font-black hover:no-underline py-5 group"
                         style={{
-                          color: settings.csTextColor || undefined,
+                          color: settings.isDark ? undefined : settings.csTextColor || undefined,
                           fontFamily: settings.csFontFamily || undefined,
                           fontSize: settings.csFontSize ? `${parseInt(settings.csFontSize) + 1}px` : undefined,
                         }}
                       >
                         <span className="flex items-center gap-3 flex-1 text-start">
-                          <CategoryIcon className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <CategoryIcon className="w-4 h-4 text-[#205a89] dark:text-[#a7d8ff] shrink-0" />
                           <span className="text-sm sm:text-base font-black">{section.category}</span>
                         </span>
                         <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-muted dark:bg-white/10 text-muted-foreground dark:text-white transition-transform duration-200 group-data-[state=open]:rotate-180">
@@ -259,15 +271,15 @@ export default function CustomerServiceFaqPage() {
                               value={`item-${idx}-${itemIdx}`}
                               className="border border-border/80 dark:border-white/5 rounded-xl px-4 sm:px-5 transition-colors hover:bg-muted/40 dark:hover:bg-white/5 bg-background dark:bg-slate-950/40"
                               style={{
-                                backgroundColor: settings.csBg || undefined,
-                                color: item.color || settings.csTextColor || undefined,
+                                backgroundColor: pageColor,
+                                color: settings.isDark ? undefined : item.color || settings.csTextColor || undefined,
                                 fontFamily: settings.csFontFamily || undefined,
                               }}
                             >
                               <AccordionTrigger
                                 className="font-bold hover:no-underline py-4 group"
                                 style={{
-                                  color: item.color || settings.csTextColor || undefined,
+                                  color: settings.isDark ? undefined : item.color || settings.csTextColor || undefined,
                                   fontSize: item.fontSize
                                     ? `${item.fontSize}px`
                                     : settings.csFontSize
@@ -286,7 +298,7 @@ export default function CustomerServiceFaqPage() {
                               <AccordionContent
                                 className="font-medium text-xs sm:text-sm leading-relaxed text-start pb-5 pt-1 text-muted-foreground dark:text-slate-300"
                                 style={{
-                                  color: item.color || settings.csTextColor || undefined,
+                                  color: settings.isDark ? undefined : item.color || settings.csTextColor || undefined,
                                   fontSize: item.fontSize
                                     ? `${parseInt(item.fontSize) - 2}px`
                                     : settings.csFontSize

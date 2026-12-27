@@ -32,7 +32,7 @@
   --oo-status-error-bg: #fbe9e7;
   --oo-status-error-text: #a12622;
 
-  background-color: var(--oo-page-bg) !important;
+  background-color: transparent !important;
   color: var(--oo-text-main) !important;
   min-height: 100dvh;
 }
@@ -68,7 +68,7 @@ html.dark .orders-page-root,
   --oo-status-error-bg: #3b2025;
   --oo-status-error-text: #ffb4ab;
 
-  background: linear-gradient(140deg, #101827 0%, #0f172a 100%) !important;
+  background: transparent !important;
   color: var(--oo-text-main) !important;
 }
 

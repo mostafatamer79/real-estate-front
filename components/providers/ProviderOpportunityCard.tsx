@@ -23,6 +23,7 @@ export default function ProviderOpportunityCard({
   isPageLoading,
   isBusy,
   ar,
+  showFullDescription = false,
   onSelect,
 }: {
   item: ProviderOpportunity;
@@ -31,6 +32,7 @@ export default function ProviderOpportunityCard({
   isPageLoading: boolean;
   isBusy: boolean;
   ar: boolean;
+  showFullDescription?: boolean;
   onSelect: (item: ProviderOpportunity) => void;
 }) {
   const hasSubmitted = !!item.ownOffer;
@@ -70,7 +72,7 @@ export default function ProviderOpportunityCard({
             : ""}
         </p>
         {item.description && (
-          <p className="mt-1 text-sm text-[var(--pr-ink-secondary)] line-clamp-3">
+          <p className={`mt-1 text-sm text-[var(--pr-ink-secondary)] ${showFullDescription ? "whitespace-pre-wrap break-words" : "line-clamp-3"}`}>
             {item.description}
           </p>
         )}

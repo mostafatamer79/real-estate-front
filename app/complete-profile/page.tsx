@@ -26,6 +26,8 @@ interface ProfileFormData {
   lastName: string;
   role: Role;
   licenseNumber: string;
+  brokerType: 'individual' | 'office';
+  commercialRegistrationNumber: string;
   roleOtherDescription: string;
   address: string;
   city: string;
@@ -89,17 +91,20 @@ export default function CompleteProfilePage() {
     lastName: '',
     role: Role.USER,
     licenseNumber: '',
+    brokerType: 'individual',
+    commercialRegistrationNumber: '',
     roleOtherDescription: '',
     address: '',
     city: 'الرياض',
     country: 'السعودية',
   });
 
+  const [providerDestination, setProviderDestination] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const isRtl = language === 'ar';
-  const isServiceProvider = SERVICE_PROVIDER_ROLES.includes(formData.role);
-  const requiresLicense = ROLES_WITH_LICENSE.includes(formData.role);
+  const isServiceProvider = !providerDestination && SERVICE_PROVIDER_ROLES.includes(formData.role);
+  const requiresLicense = !providerDestination && ROLES_WITH_LICENSE.includes(formData.role);
   const roleAction = profileRoleAction(user?.role || Role.USER, formData.role);
 
   useEffect(() => {
@@ -113,7 +118,9 @@ export default function CompleteProfilePage() {
         firstName: user.firstName || '',
         lastName: user.lastName || '',
         role: user.role || Role.USER,
-        licenseNumber: user.agentLicenseNumber || user.lawLicenseNumber || user.falLicenseNumber || '',
+        licenseNumber: user.falLicenseNumber || user.agentLicenseNumber || user.lawLicenseNumber || '',
+        brokerType: user.brokerType || 'individual',
+        commercialRegistrationNumber: user.commercialRegistrationNumber || '',
         roleOtherDescription: user.roleOtherDescription || '',
         address: user.address || '',
         city: user.city || 'الرياض',
@@ -135,15 +142,10 @@ export default function CompleteProfilePage() {
   };
 
   const handleSelectRole = (newRole: Role) => {
+    setProviderDestination('');
     setFormData(prev => ({ ...prev, role: newRole }));
     if (errors.licenseNumber && !ROLES_WITH_LICENSE.includes(newRole)) {
       setErrors(prev => ({ ...prev, licenseNumber: '' }));
-    }
-  };
-
-  const handleSelectServiceProviderGroup = () => {
-    if (!isServiceProvider) {
-      setFormData(prev => ({ ...prev, role: Role.LAWYER }));
     }
   };
 
@@ -154,7 +156,7 @@ export default function CompleteProfilePage() {
     let basicSaved = false;
     const controller = new AbortController();
     try {
-      const plan = profileCompletionPlan(user.role || Role.USER, formData);
+      const plan = profileCompletionPlan(user.role || Role.USER, formData, providerDestination);
       saveRequest.current = controller;
       setIsSaving(true);
       const request = async (path: string, method: string, body: unknown) => {
@@ -185,10 +187,15 @@ export default function CompleteProfilePage() {
         title: isRtl ? 'تم إرسال طلب الاعتماد' : 'Application submitted',
         description: isRtl ? 'سيبقى نوع حسابك الحالي حتى مراجعة الطلب واعتماده.' : 'Your current account type stays active until the application is reviewed and approved.',
       });
-      router.replace('/details');
+      router.replace(plan.continueTo || (plan.application && !updated.licenseDocument ? '/profile#profile-license-upload' : '/details'));
     } catch (err: unknown) {
       if (!mounted.current || controller.signal.aborted) return;
       if (err instanceof ProfileCompletionError) {
+        if (err.code === 'registration_required') {
+          setErrors({ general: isRtl ? 'أدخل رقم السجل التجاري للشركة أو المكتب.' : 'Enter the company or office commercial registration number.' });
+          document.getElementById('cp-registration')?.focus();
+          return;
+        }
         if (err.code === 'license_required') setErrors({ licenseNumber: isRtl ? 'أدخل رقم الرخصة المهنية.' : 'Enter your professional license number.' });
         else if (err.code === 'names_required') setErrors({ general: t('profile.error.names'), firstName: !formData.firstName.trim() ? t('profile.error.names') : '', lastName: !formData.lastName.trim() ? t('profile.error.names') : '' });
         else setErrors({ general: isRtl ? 'يتطلب تغيير نوع الحساب هذا التواصل مع الإدارة. بياناتك المدخلة ما زالت محفوظة في النموذج.' : 'This account type requires contacting the administration. Your entered details are still in the form.' });
@@ -374,7 +381,7 @@ export default function CompleteProfilePage() {
                   </h2>
                 </div>
 
-                {roleAction === 'apply' && <p className={styles.licenseHelper} role="note">{isRtl ? 'سيُرسل طلب اعتماد للوكيل أو الوسيط. سيبقى نوع حسابك الحالي حتى الموافقة.' : 'An agent or broker application will be submitted. Your current account type stays active until approval.'}</p>}
+                {!providerDestination && roleAction === 'apply' && <p className={styles.licenseHelper} role="note">{isRtl ? 'سيُرسل طلب اعتماد للوكيل أو الوسيط. سيبقى نوع حسابك الحالي حتى الموافقة.' : 'An agent or broker application will be submitted. Your current account type stays active until approval.'}</p>}
                 {roleAction === 'contact' && <p className={styles.licenseHelper} role="note">{isRtl ? 'يتطلب هذا النوع من الحسابات التواصل مع الإدارة.' : 'This account type requires contacting the administration.'} <Link href="/customerservice/support" className="underline">{isRtl ? 'التواصل مع الدعم' : 'Contact support'}</Link></p>}
                 {user?.role === Role.REAL_ESTATE_OFFICE && <p className={styles.licenseHelper}>{isRtl ? 'نوع الحساب الحالي: مكتب عقاري' : 'Current account type: real estate office'}</p>}
 
@@ -382,7 +389,7 @@ export default function CompleteProfilePage() {
                   {/* Beneficiary / User */}
                   <label
                     htmlFor="role-user"
-                    className={`${styles.roleCard} ${formData.role === Role.USER ? styles.roleCardSelected : ''}`}
+                    className={`${styles.roleCard} ${!providerDestination && formData.role === Role.USER ? styles.roleCardSelected : ''}`}
                   >
                     <div className={styles.roleCardHeader}>
                       <div className={styles.roleCardTitleGroup}>
@@ -391,7 +398,7 @@ export default function CompleteProfilePage() {
                           type="radio"
                           name="role"
                           value={Role.USER}
-                          checked={formData.role === Role.USER}
+                          checked={!providerDestination && formData.role === Role.USER}
                           onChange={() => handleSelectRole(Role.USER)}
                           className={styles.roleRadio}
                           aria-describedby="role-user-desc"
@@ -408,41 +415,26 @@ export default function CompleteProfilePage() {
                     </p>
                   </label>
 
-                  {/* Broker / Agent */}
-                  <label
-                    htmlFor="role-broker"
-                    className={`${styles.roleCard} ${
-                      formData.role === Role.BROKER || formData.role === Role.AGENT ? styles.roleCardSelected : ''
-                    }`}
-                  >
-                    <div className={styles.roleCardHeader}>
-                      <div className={styles.roleCardTitleGroup}>
-                        <input
-                          id="role-broker"
-                          type="radio"
-                          name="role"
-                          value={Role.BROKER}
-                          checked={formData.role === Role.BROKER || formData.role === Role.AGENT}
-                          onChange={() => handleSelectRole(Role.BROKER)}
-                          className={styles.roleRadio}
-                          aria-describedby="role-broker-desc"
-                        />
+                  {[Role.BROKER, Role.AGENT].map(role => (
+                    <label key={role} className={`${styles.roleCard} ${!providerDestination && formData.role === role ? styles.roleCardSelected : ''}`}>
+                      <span className={styles.roleCardTitleGroup}>
+                        <input type="radio" name="role" value={role} className={styles.roleRadio}
+                          checked={!providerDestination && formData.role === role}
+                          onChange={() => handleSelectRole(role)} />
                         <span className={styles.roleLabel}>
-                          {t('profile.role.broker') || (isRtl ? 'وسيط عقاري' : 'Real Estate Broker')}
+                          {role === Role.AGENT ? t('profile.role.agent') : (isRtl ? 'وسيط عقاري / شركة عقارية' : 'Real estate broker / company')}
                         </span>
-                      </div>
-                    </div>
-                    <p id="role-broker-desc" className={styles.roleCardDesc}>
-                      {isRtl
-                        ? 'نشر العروض العقارية، تمثيل الملاك، والتسويق برخصة الهيئة العامة للعقار.'
-                        : 'Publish listings, represent property owners, and operate under REGA license.'}
-                    </p>
-                  </label>
+                      </span>
+                      <p className={styles.roleCardDesc}>
+                        {isRtl ? 'أدخل رقم رخصة فال وأرفق مستند الرخصة من ملفك الشخصي للمراجعة.' : 'Enter your FAL number and upload the license on your profile for review.'}
+                      </p>
+                    </label>
+                  ))}
 
                   {/* Property Owner */}
                   <label
                     htmlFor="role-owner"
-                    className={`${styles.roleCard} ${formData.role === Role.OWNER ? styles.roleCardSelected : ''}`}
+                    className={`${styles.roleCard} ${!providerDestination && formData.role === Role.OWNER ? styles.roleCardSelected : ''}`}
                   >
                     <div className={styles.roleCardHeader}>
                       <div className={styles.roleCardTitleGroup}>
@@ -451,7 +443,7 @@ export default function CompleteProfilePage() {
                           type="radio"
                           name="role"
                           value={Role.OWNER}
-                          checked={formData.role === Role.OWNER}
+                          checked={!providerDestination && formData.role === Role.OWNER}
                           onChange={() => handleSelectRole(Role.OWNER)}
                           className={styles.roleRadio}
                           aria-describedby="role-owner-desc"
@@ -468,34 +460,22 @@ export default function CompleteProfilePage() {
                     </p>
                   </label>
 
-                  {/* Service Provider */}
-                  <label
-                    htmlFor="role-service-provider"
-                    className={`${styles.roleCard} ${isServiceProvider ? styles.roleCardSelected : ''}`}
-                  >
-                    <div className={styles.roleCardHeader}>
-                      <div className={styles.roleCardTitleGroup}>
-                        <input
-                          id="role-service-provider"
-                          type="radio"
-                          name="role"
-                          value="service_provider"
-                          checked={isServiceProvider}
-                          onChange={handleSelectServiceProviderGroup}
-                          className={styles.roleRadio}
-                          aria-describedby="role-provider-desc"
-                        />
-                        <span className={styles.roleLabel}>
-                          {t('profile.role.serviceProvider') || (isRtl ? 'مزود خدمة مهني' : 'Service Provider')}
-                        </span>
-                      </div>
-                    </div>
-                    <p id="role-provider-desc" className={styles.roleCardDesc}>
-                      {isRtl
-                        ? 'تقديم الخدمات القانونية، الاستشارات الهندسية، والتوثيق المعتمد.'
-                        : 'Provide accredited legal services, notary acts, and engineering consultancy.'}
-                    </p>
-                  </label>
+                  {[
+                    ['legal', 'مزود خدمات قانونية', 'Legal service provider'],
+                    ['marketing', 'مزود خدمات تسويق', 'Marketing service provider'],
+                    ['services', 'مزود خدمات عامة', 'General service provider'],
+                  ].map(([destination, ar, en]) => (
+                    <label key={destination} className={`${styles.roleCard} ${providerDestination === destination ? styles.roleCardSelected : ''}`}>
+                      <span className={styles.roleCardTitleGroup}>
+                        <input type="radio" name="role" value={destination} className={styles.roleRadio}
+                          checked={providerDestination === destination} onChange={() => setProviderDestination(destination)} />
+                        <span className={styles.roleLabel}>{isRtl ? ar : en}</span>
+                      </span>
+                      <p className={styles.roleCardDesc}>
+                        {isRtl ? 'تقديم طلب مستقل لمراجعة الإدارة واعتمادها' : 'Submit a separate application for administrator approval'}
+                      </p>
+                    </label>
+                  ))}
                 </div>
 
                 {/* Sub-Specialty Selection when Service Provider is active */}
@@ -550,6 +530,25 @@ export default function CompleteProfilePage() {
                           required
                         />
                       </div>
+                    )}
+                  </div>
+                )}
+
+                {!providerDestination && formData.role === Role.BROKER && (
+                  <div className={styles.conditionalBlock}>
+                    <label className={styles.fieldGroup}>
+                      <span className={styles.label}>{t('profile.brokerType.label')}</span>
+                      <select name="brokerType" className={styles.input} value={formData.brokerType} onChange={handleChange}>
+                        <option value="individual">{t('profile.brokerType.individual')}</option>
+                        <option value="office">{isRtl ? 'شركة / مكتب' : 'Company / office'}</option>
+                      </select>
+                    </label>
+                    {formData.brokerType === 'office' && (
+                      <label className={styles.fieldGroup}>
+                        <span className={styles.label}>{t('profile.license.cr')} *</span>
+                        <input id="cp-registration" name="commercialRegistrationNumber" className={styles.input}
+                          required value={formData.commercialRegistrationNumber} onChange={handleChange} />
+                      </label>
                     )}
                   </div>
                 )}

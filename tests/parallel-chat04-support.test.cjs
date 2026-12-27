@@ -23,6 +23,12 @@ function loadLib() {
   return ctx.exports;
 }
 
+test("Customer service returns signed-in users to the property map and guests to the public home", () => {
+  const { customerServiceHomeHref } = loadLib();
+  assert.equal(customerServiceHomeHref(true), "/details");
+  assert.equal(customerServiceHomeHref(false), "/");
+});
+
 test("1. Route context and sourcePath resolution across all 3 customer service routes", () => {
   const { resolveSourcePath, getRouteMeta } = loadLib();
 
@@ -52,6 +58,13 @@ test("1. Route context and sourcePath resolution across all 3 customer service r
   const supportMeta = getRouteMeta("/customerservice/support");
   assert.equal(supportMeta.tabKey, "support");
   assert.ok(supportMeta.titleAr.includes("تذاكر"));
+});
+
+test("The public complaint form has a dedicated route distinct from the general inquiry hub", () => {
+  const { resolveSourcePath, getRouteMeta } = loadLib();
+  const page = getRouteMeta(resolveSourcePath(undefined, "/complaints"));
+  assert.equal(page.tabKey, "complaints");
+  assert.equal(page.path, "/complaints");
 });
 
 test("2. Social handle and X profile URL normalization", () => {
@@ -232,7 +245,7 @@ test("7. Accessibility and route wrappers verification", () => {
   assert.ok(pageSource.includes('href="/customerservice/contact"'));
   assert.ok(pageSource.includes('href="/customerservice/support"'));
   assert.ok(pageSource.includes('href="/customerservice/faq"'));
-  assert.ok(pageSource.includes('href="/services"'));
+  assert.doesNotMatch(pageSource, /href=["']\/services["']/, "Keep the services directory out of customer care navigation and cards");
 
   // Contact and Support wrapper page contracts
   const contactPage = fs.readFileSync(path.resolve(__dirname, "../app/customerservice/contact/page.tsx"), "utf8");
@@ -242,4 +255,15 @@ test("7. Accessibility and route wrappers verification", () => {
   const supportPage = fs.readFileSync(path.resolve(__dirname, "../app/customerservice/support/page.tsx"), "utf8");
   assert.ok(supportPage.includes('sourcePath="/customerservice/support"'));
   assert.ok(supportPage.includes('Suspense'));
+});
+
+test("Register lookup supports padded and Arabic numbers, with Gregorian Riyadh dates", () => {
+  const { filterTickets, formatTicketDateTime } = loadLib();
+  const ticket = { id: "uuid", registrationNumber: "102", complaintNumber: "1", closureNumber: "7" };
+  for (const query of ["#102", "01", "٠٧"]) {
+    assert.equal(filterTickets([ticket], query, "all")[0], ticket);
+  }
+  const formatted = formatTicketDateTime("2026-12-20T09:34:00Z", "ar");
+  assert.match(formatted, /٢٠ ديسمبر ٢٠٢٦/);
+  assert.match(formatted, /١٢:٣٤ م/);
 });

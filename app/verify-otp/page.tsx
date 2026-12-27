@@ -1,20 +1,19 @@
 // app/verify-otp/page.tsx
 "use client";
-
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
+import CustomerServiceLinkLabel from "@/components/auth/CustomerServiceLinkLabel";
 import Link from "next/link";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
-import { useSettings } from "@/context/SettingsContext";
 import { hapticSuccess, hapticError } from "@/lib/haptics";
 import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
-import { safeReturnTo } from "@/lib/auth-navigation";
+import { loginHref, safeReturnTo } from "@/lib/auth-navigation";
 import { otpDeadline, otpSecondsLeft } from "@/lib/otp-expiry";
 import { getApiUrl } from "@/lib/api";
 import styles from "./verify-otp.module.css";
-import AnimatedArtwork from "@/components/cinematic/AnimatedArtwork";
+import AuthFrame from "@/components/auth/AuthFrame";
+import frame from "@/components/auth/sign-in.module.css";
 
 function maskIdentifier(val: string): string {
   if (!val) return "";
@@ -104,6 +103,9 @@ function describeOtpFailure(
     // Preserve a human-readable server message verbatim; translate it only
     // when the server sent one of our dictionary keys.
     const serverMessage = err.serverMessage;
+    if (serverMessage === "auth.account_inactive") {
+      return language === "ar" ? "الحساب غير نشط. تواصل مع خدمة العملاء لاستعادة الدخول." : "This account is inactive. Contact support to restore access.";
+    }
     if (serverMessage) {
       return t(serverMessage) !== serverMessage
         ? t(serverMessage)
@@ -146,7 +148,6 @@ export default function VerifyOtpPage() {
 
   const { t, language } = useLanguage();
   const router = useRouter();
-  const { settings } = useSettings();
 
   useEffect(() => {
     // Hide global header while on verify-otp to give full immersion to architectural composition
@@ -160,7 +161,8 @@ export default function VerifyOtpPage() {
     // Get email/phone from localStorage
     const pendingVerification = localStorage.getItem("pendingVerification");
     if (!pendingVerification) {
-      router.replace("/login");
+      const target = safeReturnTo(sessionStorage.getItem("authReturnTo"));
+      router.replace(target ? loginHref(target) : "/login");
       return;
     }
     setEmail(pendingVerification);
@@ -255,7 +257,8 @@ export default function VerifyOtpPage() {
     // Abort any in-flight verify/resend BEFORE navigating so a late success
     // can neither store credentials nor redirect behind the user's back.
     pendingRequest.current?.abort();
-    router.replace("/login");
+    const target = safeReturnTo(sessionStorage.getItem("authReturnTo"));
+    router.replace(target ? loginHref(target) : "/login");
   }, [router]);
 
   const handleCustomerServiceClick = (e?: React.MouseEvent<HTMLAnchorElement>) => {
@@ -370,24 +373,10 @@ export default function VerifyOtpPage() {
         router.replace(returnTo);
         return;
       }
-      if (sessionStorage.getItem("providerRegistrationReturn") === "1") {
-        sessionStorage.removeItem("providerRegistrationReturn");
-        hapticSuccess();
-        router.replace("/service-providers");
-        return;
-      }
-
-      if (user.role === "admin") {
-        hapticSuccess();
-        router.replace("/details");
-      } else {
-        hapticSuccess();
-        if (user.firstName && user.lastName) {
-          router.replace("/details");
-        } else {
-          router.replace("/profile");
-        }
-      }
+      sessionStorage.removeItem("providerRegistrationReturn");
+      hapticSuccess();
+      const named = typeof user.firstName === "string" && user.firstName.trim();
+      router.replace(user.role === "admin" || named ? "/details" : "/profile");
     } catch (err: unknown) {
       if (controller.signal.aborted || !mounted.current) return;
       if (process.env.NODE_ENV !== "production") {
@@ -478,345 +467,190 @@ export default function VerifyOtpPage() {
     return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
   };
 
-  const logoSrc = settings.isDark
-    ? settings.logoWhiteUrl || "/icons/white.png"
-    : settings.logoBlackUrl || "/icons/black.png";
-
   const maskedEmail = maskIdentifier(email);
 
   return (
-    <div
-      dir={language === "ar" ? "rtl" : "ltr"}
-      className={styles.pageOverlay}
-    >
-      <div className={styles.ambientGlow} aria-hidden="true" />
-      <div className={styles.architecturalGrid} aria-hidden="true" />
+    <AuthFrame>
+      <nav className={frame.navActions}>
+        <button
+          type="button"
+          onClick={handleEditIdentifier}
+          className={frame.backLinkBtn}
+          aria-label={t("common.back")}
+        >
+          <ArrowLeft
+            className={`w-4 h-4 shrink-0 ${
+              language === "en" ? "" : "rotate-180"
+            }`}
+          />
+          <span>{t("common.back")}</span>
+        </button>
+      </nav>
 
-      <div className={styles.container}>
-        <div className={styles.portalGrid}>
-          {/* Dominant Architectural Showcase Column (~58% Desktop) — Chapter 02 */}
-          <div className={styles.architecturalShowcase}>
-            <AnimatedArtwork src="/artworks/otp-staircase-v1.webp" priority />
-            <div className={styles.showcaseOverlay} aria-hidden="true" />
-
-            {/* Decorative Typographic Chapter Index & Linework */}
-            <span className={styles.chapterWatermark} aria-hidden="true">
-              02
-            </span>
-            <div className={styles.architecturalFrameLines} aria-hidden="true">
-              <span className={styles.cornerCrosshairTopLeft} />
-              <span className={styles.cornerCrosshairBottomRight} />
-              <div className={styles.coordinateStamp}>
-                {language === "ar"
-                  ? "الوساطة الرقمية / تأكيد الدخول"
-                  : "DIGITAL BROKERAGE / CONFIRM"}
-              </div>
-            </div>
-
-            {/* Content Anchored Over the Showcase Image */}
-            <div className={styles.showcaseContent}>
-              <div className={styles.showcaseTopMeta}>
-                <div className={styles.showcaseBrand}>
-                  <Image
-                    unoptimized
-                    src={settings.logoWhiteUrl || "/icons/white.png"}
-                    alt={t("project.name")}
-                    width={150}
-                    height={44}
-                    priority
-                    className="w-auto h-9 object-contain"
-                  />
-                </div>
-                <div className={styles.showcaseStatusPill}>
-                  <span className={styles.pulseDot} aria-hidden="true" />
-                  <span>
-                    {language === "ar"
-                      ? "تأكيد تسجيل الدخول"
-                      : "SIGN-IN CONFIRMATION"}
-                  </span>
-                </div>
-              </div>
-
-              <div className={styles.showcaseIdentityCard}>
-                <div className={styles.cardHeaderLinework}>
-                  <span className={styles.cardIndexLabel}>
-                    {language === "ar"
-                      ? "رمز دخول لمرة واحدة"
-                      : "ONE-TIME ACCESS CODE"}
-                  </span>
-                  <span className={styles.cardSerial} aria-hidden="true">
-                    № 02
-                  </span>
-                </div>
-                <h2 className={styles.showcaseTagline}>
-                  {language === "ar"
-                    ? "الخطوة الثانية: تأكيد رمز الدخول"
-                    : "Step Two: Confirm Your Access Code"}
-                </h2>
-                <p className={styles.showcaseSubtext}>
-                  {language === "ar"
-                    ? "أدخل رمز التحقق المكون من ٦ أرقام لإكمال تسجيل الدخول واستعراض محفظتك العقارية وخدماتك."
-                    : "Enter the 6-digit one-time code to authenticate your session and access your properties and services."}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Sculptural Offset Form Column (~42% Desktop) */}
-          <div className={styles.formCard}>
-            {/* Architectural Linework Accent */}
-            <div className={styles.sculpturalHeaderLine} aria-hidden="true">
-              <span className={styles.hairlineSegment} />
-              <span className={styles.hairlineCode}>
-                {language === "ar" ? "تحقق // ٠٢" : "VERIFY // 02"}
-              </span>
-            </div>
-
-            {/* Top Navigation Row: Back & Customer Service */}
-            <div className={styles.navBar}>
-              <button
-                type="button"
-                onClick={handleEditIdentifier}
-                className={styles.navButton}
-                aria-label={t("common.back")}
-              >
-                <ArrowLeft
-                  className={`w-4 h-4 shrink-0 ${
-                    language === "en" ? "" : "rotate-180"
-                  }`}
-                />
-                <span>{t("common.back")}</span>
-              </button>
-
-              <Link
-                href="/customerservice"
-                className={styles.customerServiceLink}
-                onClick={handleCustomerServiceClick}
-              >
-                {t("header.customerService")}
-              </Link>
-            </div>
-
-            {/* Mobile Authored Architectural Visual (< 1024px) */}
-            <div className={styles.mobileGlimpse}>
-              <AnimatedArtwork src="/artworks/otp-staircase-v1.webp" priority />
-              <div className={styles.mobileGlimpseOverlay}>
-                <div className={styles.mobileGlimpseTop}>
-                  <Image
-                    unoptimized
-                    src={settings.logoWhiteUrl || "/icons/white.png"}
-                    alt={t("project.name")}
-                    width={130}
-                    height={36}
-                    priority
-                    className="w-auto h-7 object-contain"
-                  />
-                  <span className={styles.mobileStatusBadge}>
-                    <span className={styles.pulseDot} aria-hidden="true" />
-                    <span>
-                      {language === "ar" ? "تأكيد الدخول" : "VERIFICATION"}
-                    </span>
-                  </span>
-                </div>
-                <div className={styles.mobileGlimpseBottom}>
-                  <span className={styles.mobileChapterNum} aria-hidden="true">
-                    02
-                  </span>
-                  <p className={styles.mobileGlimpseCaption}>
-                    {language === "ar"
-                      ? "تأكيد الرمز وإكمال الدخول"
-                      : "Access & Identity Confirmation"}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Oversized Expressive Heading Block */}
-            <div className={styles.headingBlock}>
-              <div className={styles.desktopLogo}>
-                <Image
-                  unoptimized
-                  src={logoSrc}
-                  alt={t("project.name")}
-                  width={150}
-                  height={44}
-                  priority
-                  className="w-auto h-9 object-contain"
-                />
-              </div>
-
-              <div className={styles.kickerRow}>
-                <span className={styles.kickerPill}>
-                  {language === "ar"
-                    ? "رمز الأمان لمرة واحدة"
-                    : "ONE-TIME PASSCODE"}
-                </span>
-                <span className={styles.chapterBadge} aria-hidden="true">
-                  CH.02
-                </span>
-              </div>
-
-              <h1 className={styles.headingTitle}>{t("otp.title")}</h1>
-              <div className={styles.recipientRow}>
-                <span>{t("otp.sentTo")}</span>
-                <strong className={styles.maskedIdentifier} dir="ltr">
-                  {maskedEmail}
-                </strong>
-                <button
-                  type="button"
-                  onClick={handleEditIdentifier}
-                  className={styles.editIdentifierBtn}
-                  aria-label={
-                    language === "ar"
-                      ? "تعديل البريد أو رقم الجوال"
-                      : "Edit email or phone number"
-                  }
-                >
-                  {language === "ar" ? "تعديل" : "Change"}
-                </button>
-              </div>
-            </div>
-
-            {/* Verification Form */}
-            <form
-              onSubmit={handleVerifyOtp}
-              className={styles.formElement}
-              noValidate
+      <section className={frame.frameCard} aria-labelledby="otp-heading">
+        <div className={frame.headingBlock}>
+          <h1 id="otp-heading" className={frame.headingTitle}>
+            {language === "ar" ? "أدخل رمز التحقق" : "Enter verification code"}
+          </h1>
+          <div className={styles.recipientRow} aria-busy={expiresAt === null}>
+            <span>{t("otp.sentTo")}</span>
+            <strong className={styles.maskedIdentifier} dir="ltr">
+              {maskedEmail}
+            </strong>
+            <button
+              type="button"
+              onClick={handleEditIdentifier}
+              className={styles.editIdentifierBtn}
+              aria-label={
+                language === "ar"
+                  ? "تعديل البريد أو رقم الجوال"
+                  : "Edit email or phone number"
+              }
             >
-              {/* Six Code Slots — Always LTR */}
-              <div
-                className={styles.otpGrid}
-                dir="ltr"
-                role="group"
-                aria-label={
-                  language === "ar"
-                    ? "خانة إدخال رمز التحقق المكون من 6 أرقام"
-                    : "6-digit verification code inputs"
-                }
-              >
-                {otp.map((digit, index) => (
-                  <input
-                    key={index}
-                    id={`otp-${index}`}
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    maxLength={index === 0 ? 6 : 1}
-                    value={digit}
-                    onChange={(e) => handleOtpChange(index, e.target.value)}
-                    onKeyDown={(e) => handleKeyDown(index, e)}
-                    onPaste={handlePaste}
-                    onFocus={() => setInputIndex(index)}
-                    disabled={isLoading}
-                    className={`${styles.otpSlot} ${
-                      digit ? styles.otpSlotFilled : ""
-                    }`}
-                    dir="ltr"
-                    autoComplete={index === 0 ? "one-time-code" : "off"}
-                    aria-label={
-                      language === "ar"
-                        ? `الرقم ${index + 1} من 6`
-                        : `Digit ${index + 1} of 6`
-                    }
-                    aria-required="true"
-                    aria-invalid={error ? "true" : "false"}
-                  />
-                ))}
-              </div>
-
-              <p className={styles.instructionText}>
-                {language === "ar"
-                  ? "أدخل الرمز المكون من ٦ أرقام للمتابعة"
-                  : "Enter the 6-digit code to continue"}
-              </p>
-
-              {/* Error Message with role="alert" */}
-              {error && (
-                <div
-                  role="alert"
-                  aria-live="assertive"
-                  className={styles.errorAlert}
-                >
-                  <p>{error}</p>
-                </div>
-              )}
-
-              {/* Countdown Timer without live announcement each second */}
-              <div className={styles.countdownContainer}>
-                <div className={styles.countdownRow}>
-                  <span className={styles.countdownLabel}>
-                    {t("otp.timeLeft")}
-                  </span>
-                  <span
-                    className={`${styles.countdownValue} ${
-                      timer < 60 ? styles.countdownUrgent : ""
-                    }`}
-                    dir="ltr"
-                    aria-label={
-                      language === "ar"
-                        ? `الوقت المتبقي: ${Math.floor(timer / 60)} دقيقة و ${
-                            timer % 60
-                          } ثانية`
-                        : `Time remaining: ${Math.floor(
-                            timer / 60
-                          )} minutes and ${timer % 60} seconds`
-                    }
-                  >
-                    {formatTime(timer)}
-                  </span>
-                </div>
-                {timer === 0 && (
-                  <p className={styles.expiredHint}>
-                    {language === "ar"
-                      ? "انتهت مهلة الرمز الحالي. يمكنك طلب رمز جديد الآن."
-                      : "Current code expired. You can request a new code now."}
-                  </p>
-                )}
-              </div>
-
-              {/* Action Stack: Submit and Resend */}
-              <div className={styles.actionStack}>
-                <button
-                  type="submit"
-                  disabled={isLoading || timer === 0 || otp.join("").length !== 6}
-                  className={styles.submitButton}
-                >
-                  {isLoading ? (
-                    <span className={styles.btnContent}>
-                      <Loader2 className={styles.spinnerIcon} />
-                      <span>{t("otp.verifying")}</span>
-                    </span>
-                  ) : (
-                    t("otp.verifyBtn")
-                  )}
-                </button>
-
-                {timer === 0 && (
-                  <button
-                    type="button"
-                    onClick={handleResendOtp}
-                    disabled={isLoading}
-                    className={styles.resendButton}
-                  >
-                    {isLoading ? (
-                      <span className={styles.btnContent}>
-                        <Loader2 className={styles.spinnerIcon} />
-                        <span>{t("otp.resending")}</span>
-                      </span>
-                    ) : (
-                      t("otp.resendBtn")
-                    )}
-                  </button>
-                )}
-              </div>
-            </form>
-
-            <div className={styles.footerHelp}>
-              <p>{t("otp.didNotReceive")}</p>
-            </div>
+              {language === "ar" ? "تعديل" : "Change"}
+            </button>
           </div>
         </div>
-      </div>
-    </div>
+
+        {/* Verification Form */}
+        <form
+          onSubmit={handleVerifyOtp}
+          className={styles.formElement} aria-busy={expiresAt === null}
+          noValidate
+        >
+          {/* Six Code Slots — Always LTR */}
+          <div
+            className={styles.otpGrid}
+            dir="ltr"
+            role="group"
+            aria-label={
+              language === "ar"
+                ? "خانة إدخال رمز التحقق المكون من 6 أرقام"
+                : "6-digit verification code inputs"
+            }
+          >
+            {otp.map((digit, index) => (
+              <input
+                key={index}
+                id={`otp-${index}`}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={index === 0 ? 6 : 1}
+                value={digit}
+                onChange={(e) => handleOtpChange(index, e.target.value)}
+                onKeyDown={(e) => handleKeyDown(index, e)}
+                onPaste={handlePaste}
+                onFocus={() => setInputIndex(index)}
+                disabled={isLoading}
+                className={`${styles.otpSlot} ${
+                  digit ? styles.otpSlotFilled : ""
+                }`}
+                dir="ltr"
+                autoComplete={index === 0 ? "one-time-code" : "off"}
+                aria-label={
+                  language === "ar"
+                    ? `الرقم ${index + 1} من 6`
+                    : `Digit ${index + 1} of 6`
+                }
+                aria-required="true"
+                aria-invalid={error ? "true" : "false"}
+              />
+            ))}
+          </div>
+
+          {/* Error Message with role="alert" */}
+          {error && (
+            <div
+              role="alert"
+              aria-live="assertive"
+              className={styles.errorAlert}
+            >
+              <p>{error}</p>
+            </div>
+          )}
+
+          {/* Countdown Timer without live announcement each second */}
+          <div className={styles.countdownContainer}>
+            <div className={styles.countdownRow}>
+              <span className={styles.countdownLabel}>
+                {t("otp.timeLeft")}
+              </span>
+              <span
+                className={`${styles.countdownValue} ${
+                  timer < 60 ? styles.countdownUrgent : ""
+                }`}
+                dir="ltr"
+                aria-label={
+                  language === "ar"
+                    ? `الوقت المتبقي: ${Math.floor(timer / 60)} دقيقة و ${
+                        timer % 60
+                      } ثانية`
+                    : `Time remaining: ${Math.floor(
+                        timer / 60
+                      )} minutes and ${timer % 60} seconds`
+                }
+              >
+                {expiresAt === null ? "–:––" : formatTime(timer)}
+              </span>
+            </div>
+            {expiresAt !== null && timer === 0 && (
+              <p className={styles.expiredHint}>
+                {language === "ar"
+                  ? "انتهت مهلة الرمز الحالي. يمكنك طلب رمز جديد الآن."
+                  : "Current code expired. You can request a new code now."}
+              </p>
+            )}
+          </div>
+
+          {/* Action Stack: Submit and Resend */}
+          <div className={styles.actionStack}>
+            <button
+              type="submit"
+              disabled={isLoading || timer === 0 || otp.join("").length !== 6}
+              className={frame.submitBtn}
+            >
+              {isLoading ? (
+                <span className={styles.btnContent}>
+                  <Loader2 className={styles.spinnerIcon} />
+                  <span>{t("otp.verifying")}</span>
+                </span>
+              ) : (
+                t("otp.verifyBtn")
+              )}
+            </button>
+
+            {expiresAt !== null && timer === 0 && (
+              <button
+                type="button"
+                onClick={handleResendOtp}
+                disabled={isLoading}
+                className={styles.resendButton}
+              >
+                {isLoading ? (
+                  <span className={styles.btnContent}>
+                    <Loader2 className={styles.spinnerIcon} />
+                    <span>{t("otp.resending")}</span>
+                  </span>
+                ) : (
+                  t("otp.resendBtn")
+                )}
+              </button>
+            )}
+          </div>
+        </form>
+
+        <div className={styles.footerHelp}>
+          <p>{t("otp.didNotReceive")}</p>
+        </div>
+        <Link
+          href="/customerservice"
+          className={frame.customerServiceLink}
+          onClick={handleCustomerServiceClick}
+        >
+          <CustomerServiceLinkLabel />
+        </Link>
+      </section>
+    </AuthFrame>
   );
 }

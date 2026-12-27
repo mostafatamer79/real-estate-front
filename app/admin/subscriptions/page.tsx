@@ -29,6 +29,7 @@ import {
   Save
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { eligibleAdministrationKeys, eligiblePackages, newAccountDepartments } from "@/lib/subscription-departments";
 import { getPackagePrice } from "@/lib/package-pricing";
 import api, { adminSubscriptionsApi, usersApi, packagesApi } from "@/lib/api";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog-provider";
@@ -89,11 +90,15 @@ const DEPARTMENTS = [
 ];
 
 const ROLES = [
+  { value: 'agent', labelAr: 'مسوّق عقاري', labelEn: 'Real estate agent' },
+  { value: 'broker', labelAr: 'وسيط عقاري / شركة عقارية', labelEn: 'Real estate broker / company' },
+  { value: 'owner', labelAr: 'مالك العقار', labelEn: 'Property owner' },
+  { value: 'user', labelAr: 'مستخدم', labelEn: 'User' },
   { value: 'employee', labelAr: 'موظف', labelEn: 'Employee' },
   { value: 'manager', labelAr: 'مدير', labelEn: 'Manager' },
-  { value: 'legal', labelAr: 'قانوني', labelEn: 'Legal' },
+  { value: 'legal', labelAr: 'قانوني (داخلي)', labelEn: 'Legal staff' },
   { value: 'finance', labelAr: 'مالي', labelEn: 'Finance' },
-  { value: 'marketing', labelAr: 'تسويق', labelEn: 'Marketing' },
+  { value: 'marketing', labelAr: 'تسويق (داخلي)', labelEn: 'Marketing staff' },
   { value: 'viewer', labelAr: 'قارئ', labelEn: 'Viewer' },
 ];
 
@@ -105,6 +110,8 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
   const [packages, setPackages] = useState<any[]>([]);
   const [userSearch, setUserSearch] = useState("");
   const [loadingData, setLoadingData] = useState(true);
+  const [grantFree, setGrantFree] = useState(false);
+  const [freePeriodDays, setFreePeriodDays] = useState("30");
   const [planMode, setPlanMode] = useState<"package" | "custom">("package");
   const [globalPricing, setGlobalPricing] = useState(emptyGlobalPricing());
 
@@ -143,7 +150,7 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
     else if (newUserForm.role === 'finance') setNewUserForm(f => ({ ...f, department: ['finance'], parentId: '' }));
     else if (newUserForm.role === 'marketing') setNewUserForm(f => ({ ...f, department: ['marketing'], parentId: '' }));
     else if (newUserForm.role === 'employee' && newUserForm.department.length === 0) setNewUserForm(f => ({ ...f, department: ['employees'] }));
-    else if (newUserForm.role !== 'employee') setNewUserForm(f => ({ ...f, parentId: '' }));
+    else if (newUserForm.role !== 'employee') setNewUserForm(f => ({ ...f, department: [], parentId: '' }));
 
     if (newUserForm.role !== 'employee') {
       setManagerAllowedDepartments(null);
@@ -254,7 +261,31 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
     u.phone?.includes(userSearch)
   ).slice(0, 5);
 
-  const selectedPackage = packages.find((p) => p.id === form.packageId);
+  const [eligibility, setEligibility] = useState<{id: string; departments: string[]} | null>(null);
+  useEffect(() => {
+    if (createUserMode || !form.userId) return;
+    let current = true;
+    api.get<string[]>("/subscriptions/eligible-departments", { params: {userId: form.userId} })
+      .then(({data}) => {
+        if (current) setEligibility({id:form.userId, departments:Array.isArray(data) ? data : []});
+      })
+      .catch(() => {
+        if (current) toast.error(language === "ar" ? "تعذر تحميل إدارات الحساب" : "Unable to load account departments");
+      });
+    return () => { current = false; };
+  }, [form.userId, createUserMode, language]);
+  const eligible = createUserMode ? newAccountDepartments(newUserForm.role, newUserForm.department)
+    : eligibility && eligibility.id === form.userId ? eligibility.departments : [];
+  const allowedKeys = eligibleAdministrationKeys(eligible);
+  const availablePackages = eligiblePackages(packages, eligible);
+  const selectedPackage = availablePackages.find((p) => p.id === form.packageId);
+  const free = grantFree || form.amount === 0;
+  const durationDays = grantFree ? Number(freePeriodDays) : selectedPackage?.durationDays;
+  const targetKey = createUserMode ? JSON.stringify([newUserForm.role, newUserForm.department]) : form.userId;
+  useEffect(() => {
+    if (isEdit) return;
+    setForm(current => ({...current, packageId: "", selectedDepartments: [], employeeSeats: 0, amount: 0}));
+  }, [targetKey, isEdit]);
   const isEmployeeSelected = form.selectedDepartments.includes("admin.dept.hr");
   const priceKey = form.subscriptionType === "سنوي" ? "yearly" : "monthly";
   const departmentLabel = (department: string) => t(department) || department;
@@ -319,6 +350,14 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
+    if (!createUserMode && !form.userId) return toast.error("يرجى اختيار المستخدم");
+    if (planMode === "package" && !selectedPackage) return toast.error("يرجى اختيار باقة مناسبة للدور");
+    if (planMode === "custom") {
+      if (!form.selectedDepartments.length || form.selectedDepartments.some(key => !allowedKeys.has(key))) {
+        return toast.error("يرجى اختيار إدارة متاحة للدور");
+      }
+      if (isEmployeeSelected && form.employeeSeats < 1) return toast.error("يرجى تحديد عدد الموظفين");
+    }
     let targetUserId = form.userId;
 
     if (!isEdit && createUserMode) {
@@ -350,28 +389,20 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
         setLoading(false);
         return;
       }
-    } else {
-      if (!targetUserId) return toast.error("يرجى اختيار المستخدم");
-    }
-
-    if (planMode === "package" && !form.packageId) {
-      setLoading(false);
-      return toast.error("يرجى اختيار الباقة");
-    }
-    if (planMode === "custom" && form.selectedDepartments.length === 0) {
-      setLoading(false);
-      return toast.error("يرجى اختيار إدارة واحدة على الأقل");
-    }
-    if (planMode === "custom" && isEmployeeSelected && form.employeeSeats < 1) {
-      setLoading(false);
-      return toast.error("يرجى تحديد عدد الموظفين");
     }
 
     setLoading(true);
     try {
       await adminSubscriptionsApi.create({
-        ...form,
         userId: targetUserId,
+        freePeriodDays: grantFree ? Number(freePeriodDays) : undefined,
+        paymentMethod: free ? undefined : form.paymentMethod,
+        subscriptionType: form.subscriptionType,
+        status: form.status,
+        notes: form.notes,
+        startDate: free ? new Date().toISOString().slice(0, 10) : form.startDate,
+        noExpiry: !grantFree && form.noExpiry,
+        endDate: grantFree || form.noExpiry || !form.endDate ? undefined : form.endDate,
         customPeriodMonths: form.subscriptionType === "مخصص" ? Math.max(1, Number(form.customPeriodMonths || 1)) : undefined,
         packageId: planMode === "package" ? form.packageId : undefined,
         selectedDepartments: planMode === "custom" ? form.selectedDepartments : undefined,
@@ -397,7 +428,7 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
         customPeriodMonths: form.subscriptionType === "مخصص" ? Math.max(1, Number(form.customPeriodMonths || 1)) : undefined,
         amount: form.amount,
         startDate: form.startDate,
-        endDate: form.noExpiry ? undefined : form.endDate,
+        endDate: form.noExpiry || !form.endDate ? undefined : form.endDate,
         status: form.status,
         noExpiry: form.noExpiry,
         notes: form.notes,
@@ -501,25 +532,6 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
                       )}
                     </div>
 
-                    {/* Package Selection */}
-                    {planMode === "package" ? (
-                      <div className="space-y-1 col-span-2 sm:col-span-1">
-                        <label className={labelCls}>الباقة</label>
-                        <select value={form.packageId} onChange={e => {
-                          updatePackageAmount({ packageId: e.target.value, selectedDepartments: [], employeeSeats: 0 });
-                        }} className={inputCls}>
-                          <option value="">اختر باقة...</option>
-                          {packages.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                        </select>
-                      </div>
-                    ) : (
-                      <div className="space-y-1 col-span-2 sm:col-span-1">
-                        <label className={labelCls}>نوع الاشتراك</label>
-                        <div className="flex h-11 items-center rounded-xl bg-muted px-4 text-sm font-black text-slate-700">
-                          اشتراك مخصص بالإدارات
-                        </div>
-                      </div>
-                    )}
                   </motion.div>
                 ) : (
                   <motion.div
@@ -581,7 +593,7 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
                         <label className={labelCls}>الصلاحية / الدور</label>
                         <select
                           value={newUserForm.role}
-                          onChange={e => setNewUserForm(f => ({ ...f, role: e.target.value }))}
+                          onChange={e => setNewUserForm(f => ({ ...f, role: e.target.value, department: [] }))}
                           className={inputCls}
                         >
                           {ROLES.map(r => (
@@ -672,7 +684,7 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
               <div className="flex items-center justify-between border-b border pb-3">
                 <div>
                   <h3 className="text-xs font-black text-slate-950">تفاصيل خطة الاشتراك</h3>
-                  <p className="text-[10px] text-muted-foreground dark:text-slate-400 font-bold">حدد نوع وهيكل خطة الاشتراك</p>
+                  <p className="text-[10px] text-muted-foreground dark:text-slate-400 font-bold">تظهر الإدارات المتاحة لدور المستخدم فقط، ويظل سعر الباقة ثابتًا</p>
                 </div>
                 <div className="flex gap-1 rounded-xl bg-muted p-1">
                   <button
@@ -696,8 +708,7 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
                 </div>
               </div>
 
-              {createUserMode && (
-                <AnimatePresence mode="wait">
+              <AnimatePresence mode="wait">
                   <motion.div
                     key={planMode}
                     initial={{ opacity: 0, y: 5 }}
@@ -711,8 +722,8 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
                         <select value={form.packageId} onChange={e => {
                           updatePackageAmount({ packageId: e.target.value, selectedDepartments: [], employeeSeats: 0 });
                         }} className={inputCls}>
-                          <option value="">اختر باقة...</option>
-                          {packages.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                          <option value="">{!createUserMode && !form.userId ? "اختر المستخدم أولًا" : availablePackages.length ? "اختر باقة..." : "لا توجد باقة مناسبة للدور"}</option>
+                          {availablePackages.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                         </select>
                       </div>
                     ) : (
@@ -724,11 +735,25 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
                       </div>
                     )}
                   </motion.div>
-                </AnimatePresence>
-              )}
+              </AnimatePresence>
             </div>
           )}
 
+          {!isEdit && (
+            <fieldset className="space-y-3 rounded-2xl border bg-muted p-4">
+              <label className="flex items-center gap-2 text-sm font-bold">
+                <input type="checkbox" checked={grantFree} onChange={e => setGrantFree(e.target.checked)} />
+                {language === "ar" ? "منح هذا العميل فترة مجانية" : "Grant this customer a free period"}
+              </label>
+              {grantFree && (
+                <label className="block space-y-1 text-xs">
+                  <span>{language === "ar" ? "عدد الأيام من اليوم، دون تغيير سعر الباقة لباقي العملاء" : "Days starting today. Other customers keep the package price."}</span>
+                  <input className={inputCls} type="number" required min="1" max="36500" value={freePeriodDays}
+                    onChange={e => setFreePeriodDays(e.target.value)} />
+                </label>
+              )}
+            </fieldset>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-6">
             <div className="space-y-1">
               <label className={labelCls}>نوع الاشتراك</label>
@@ -740,11 +765,11 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
             </div>
             <div className="space-y-1">
               <label className={labelCls}>تاريخ البدء</label>
-              <input type="date" value={form.startDate} onChange={e => setForm(f => ({...f, startDate: e.target.value}))} className={inputCls} />
+              <input type="date" disabled={free && !isEdit} value={free && !isEdit ? new Date().toISOString().slice(0, 10) : form.startDate} onChange={e => setForm(f => ({...f, startDate: e.target.value}))} className={inputCls} />
             </div>
           </div>
 
-          {form.subscriptionType === "مخصص" && (
+          {!durationDays && form.subscriptionType === "مخصص" && (
             <div className="space-y-1">
               <label className={labelCls}>مدة الاشتراك المخصص بالأشهر</label>
               <input
@@ -757,7 +782,7 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
             </div>
           )}
 
-          {!form.noExpiry && (
+          {!grantFree && !form.noExpiry && (
             <div className="space-y-1">
               <label className={labelCls}>تاريخ الانتهاء</label>
               <input type="date" value={form.endDate} onChange={e => setForm(f => ({...f, endDate: e.target.value}))} className={inputCls} />
@@ -776,10 +801,15 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
                       </span>
                     ))}
                   </div>
+                  {selectedPackage.administrations?.includes("admin.dept.hr") && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      {language === "ar" ? "لتحديد عدد مقاعد الموظفين، اختر اشتراكًا مخصصًا وأضف إدارة الموظفين." : "To assign seats, select a custom subscription and include employee management."}
+                    </p>
+                  )}
                 </div>
                 <div className="text-left">
-                  <div className="text-xs font-black text-muted-foreground dark:text-slate-400">{form.subscriptionType}</div>
-                  <div className="text-lg font-black text-slate-950"><SaudiRiyalAmount amount={Number(form.amount || 0)} locale="ar-SA" /></div>
+                  <div className="text-xs font-black text-muted-foreground dark:text-slate-400">{durationDays ? `${durationDays} يوم` : form.subscriptionType}</div>
+                  <div className="text-lg font-black text-slate-950"><SaudiRiyalAmount amount={free ? 0 : Number(form.amount)} locale="ar-SA" /></div>
                 </div>
               </div>
             </div>
@@ -789,7 +819,7 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
             <div className="space-y-3">
               <label className={labelCls}>الإدارات وأسعارها</label>
               <div className="grid grid-cols-1 gap-2">
-                {ADMINISTRATIONS.map((department: string) => {
+                {ADMINISTRATIONS.filter(key => allowedKeys.has(key)).map((department: string) => {
                   const checked = form.selectedDepartments.includes(department);
                   return (
                     <button
@@ -869,7 +899,7 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-6">
-            <div className="space-y-1">
+            {!free && <div className="space-y-1">
               <label className={labelCls}>طريقة الدفع</label>
               <select value={form.paymentMethod} onChange={e => setForm(f => ({...f, paymentMethod: e.target.value}))} className={inputCls}>
                 <option value="بطاقة ائتمان">بطاقة ائتمان</option>
@@ -877,17 +907,17 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
                 <option value="نقدي">نقدي</option>
                 <option value="مدى">مدى</option>
               </select>
-            </div>
+            </div>}
             <div className="space-y-1">
               <label className={labelCls}>المبلغ</label>
               <div className="relative">
-                <input type="number" value={form.amount} onChange={e => setForm(f => ({...f, amount: parseFloat(e.target.value)}))} className={inputCls} />
+                <input type="number" min="0" step="0.01" readOnly={!isEdit} value={free ? 0 : form.amount} onChange={e => setForm(f => ({...f, amount: parseFloat(e.target.value)}))} className={inputCls} />
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground dark:text-slate-300"><SaudiRiyalSymbol iconClassName="h-3 w-3" /></span>
               </div>
             </div>
           </div>
 
-          <div className="p-4 bg-muted rounded-2xl flex items-center justify-between">
+          {!grantFree && <div className="p-4 bg-muted rounded-2xl flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-muted-foreground dark:text-slate-400" />
               <span className="text-xs font-bold text-slate-700">اشتراك غير محدود (لا ينتهي)</span>
@@ -895,7 +925,7 @@ function CreateSubscriptionModal({ onClose, onSuccess, subscription }: { onClose
             <button type="button" onClick={() => setForm(f => ({...f, noExpiry: !f.noExpiry}))} className={`w-10 h-5 rounded-full p-1 transition-all ${form.noExpiry ? 'bg-background dark:bg-slate-950' : 'bg-muted'}`}>
               <div className={`w-3 h-3 bg-card rounded-full transition-all ${form.noExpiry ? 'translate-x-5' : 'translate-x-0'}`} />
             </button>
-          </div>
+          </div>}
 
           <button type="submit" disabled={loading} className="w-full h-12 bg-background dark:bg-slate-950 text-foreground dark:text-white rounded-2xl font-black text-sm uppercase tracking-widest hover:bg-black transition-all flex items-center justify-center gap-2 mt-4">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}

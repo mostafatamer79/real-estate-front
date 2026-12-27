@@ -23,6 +23,9 @@ export function canPriceServiceRequest(user: DepartmentUser, request: PriceReque
   if (!user) return false;
   if (user.role === 'admin') return true;
   const department = requestPriceDepartment(request);
+  const role = user.role || '';
+  if (['agent', 'broker', 'real_estate_office', 'owner', 'user', 'viewer'].includes(role)) return false;
+  if (['legal', 'legal_admin', 'marketing', 'marketing_admin'].includes(role) && role.split('_')[0] !== department) return false;
   const permission = user.departmentPermissions?.[department];
   if (permission === false || permission === 'none' || permission === 'view') return false;
   if (permission === true || permission === 'manage') return true;

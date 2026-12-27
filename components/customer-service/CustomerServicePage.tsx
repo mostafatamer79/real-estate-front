@@ -8,7 +8,7 @@ import {
   Send,
   X,
   ChevronLeft, ArrowRight, CheckCircle2, AlertCircle, MessageSquare,
-  Search, RefreshCw, LayoutGrid, HelpCircle, Compass, ShieldCheck,
+  Search, RefreshCw, LayoutGrid, HelpCircle, ShieldCheck,
   Clock, ExternalLink
 } from "lucide-react";
 import { useRouter, usePathname } from "next/navigation";
@@ -22,10 +22,13 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { motion, AnimatePresence } from "framer-motion";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { TicketReferences, ticketNumber } from "./TicketReferences";
+import { ComplaintPolicy } from "./ComplaintPolicy";
 import { customerServiceFeedbackApi, type CustomerServiceFeedback } from "@/lib/api";
 import { useSettings } from "@/context/SettingsContext";
 import styles from "./customer-service.module.css";
 import {
+  customerServiceHomeHref,
   getRouteMeta,
   getTicketStatusDetails,
   filterTickets,
@@ -151,6 +154,7 @@ export async function executeFeedbackSubmit({
       return { status: "unmounted" };
     }
 
+    if (!res.success || !res.data) throw new Error("Missing submission receipt");
     if (onNotice) {
       onNotice("success", successMessage);
     }
@@ -329,17 +333,19 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
   const pathname = usePathname();
   const actualSourcePath = resolveSourcePath(sourcePath, pathname);
   const routeMeta = getRouteMeta(actualSourcePath);
+  const isComplaints = routeMeta.tabKey === "complaints";
 
   const { t, language } = useLanguage();
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { isOpen, message, isAdmin } = useSectionGuard("customerservice");
-  const { settings } = useSettings();
+  const { settings, isLoading: settingsLoading } = useSettings();
 
   const [question, setQuestion] = useState("");
   const [email, setEmail] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [contactMethod, setContactMethod] = useState<"email" | "phone">("email");
-  const [type, setType] = useState<"complaint" | "inquiry" | "suggestion">("inquiry");
+  const [selectedType, setType] = useState<FeedbackSubmitValues["type"]>("inquiry");
+  const type = isComplaints ? "complaint" : selectedType;
   const [name, setName] = useState("");
   const [charCount, setCharCount] = useState(0);
   const MAX_CHARACTERS = 200;
@@ -351,6 +357,8 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
   const [selectedTicket, setSelectedTicket] = useState<CustomerServiceFeedback | null>(null);
   const [ticketReplyDrafts, setTicketReplyDrafts] = useState<Record<string, string>>({});
   const [replyingTicketId, setReplyingTicketId] = useState<string | null>(null);
+  const receiptRef = useRef<HTMLDivElement>(null);
+  const [receipt, setReceipt] = useState<CustomerServiceFeedback | null>(null);
   const [submitNotice, setSubmitNotice] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   // Search & Filter state for tickets
@@ -384,13 +392,14 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
     }, 4500);
   };
 
+  const isHub = routeMeta.tabKey === "hub";
   const handleBack = () => {
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      router.back();
-      return;
-    }
-    router.push("/details");
+    if (isHub && authLoading) return;
+    router.push(isHub ? customerServiceHomeHref(isAuthenticated) : "/customerservice");
   };
+  const backLabel = isHub
+    ? (language === "ar" ? "العودة للرئيسية" : "Back to home")
+    : (language === "ar" ? "العودة لخدمة العملاء" : "Back to customer service");
 
   useEffect(() => {
     if (!user) return;
@@ -401,7 +410,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
     else if (user.phone) setContactMethod("phone");
   }, [user]);
 
-  const refreshTickets = async (): Promise<CustomerServiceFeedback[] | null> => {
+  const refreshTickets = React.useCallback(async (): Promise<CustomerServiceFeedback[] | null> => {
     if (!isAuthenticated) return null;
     const reqId = ++ticketRequestIdRef.current;
     let listResult: CustomerServiceFeedback[] | null = null;
@@ -420,13 +429,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
         setTickets(list);
         setTicketsError(null);
         listResult = list;
-        // Keep selected ticket in sync if currently open
-        if (selectedTicket) {
-          const fresh = list.find((t) => t.id === selectedTicket.id);
-          if (fresh) {
-            setSelectedTicket(fresh);
-          }
-        }
+        setSelectedTicket(current => current ? list.find(t => t.id === current.id) ?? null : null);
       },
       onError: () => {
         const errorMsg =
@@ -441,7 +444,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
     });
 
     return listResult;
-  };
+  }, [isAuthenticated, language]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -450,8 +453,19 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
       setTickets([]);
       setTicketsError(null);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated]);
+  }, [isAuthenticated, refreshTickets]);
+
+  useEffect(() => {
+    if (!isAuthenticated || routeMeta.tabKey !== "support") return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !ticketsLoading) refreshTickets();
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [isAuthenticated, routeMeta.tabKey, refreshTickets, ticketsLoading]);
+
+  useEffect(() => {
+    if (receipt) receiptRef.current?.scrollIntoView({ block: "center" });
+  }, [receipt, showNewTicketForm]);
 
   const handleQuestionChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const text = e.target.value;
@@ -465,6 +479,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
     e.preventDefault();
     if (isSubmitting) return;
 
+    setReceipt(null);
     setIsSubmitting(true);
     try {
       await executeFeedbackSubmit({
@@ -485,7 +500,8 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
         onNotice: (noticeType, noticeMsg) => {
           showSubmitNotice(noticeType, noticeMsg);
         },
-        onSuccess: async () => {
+        onSuccess: async (saved) => {
+          setReceipt(saved);
           setQuestion("");
           setCharCount(0);
           if (!user) {
@@ -499,7 +515,9 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
           }
         },
         onError: () => {},
-        successMessage: t("cs.alert.success"),
+        successMessage: type === "complaint"
+          ? (language === "ar" ? "تم تسجيل شكواك." : "Your complaint has been registered.")
+          : t("cs.alert.success"),
         errorMessage:
           language === "ar"
             ? "فشل إرسال الرسالة. حاول مرة أخرى."
@@ -580,6 +598,22 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
     }
   };
 
+  if (!isOpen && !settings.sectionFlags.customerservice) {
+    const ar = language === "ar";
+    return (
+      <div className="grid min-h-[60vh] place-content-center gap-4 p-6 text-center">
+        <p role="status">{settingsLoading
+          ? (ar ? "جارٍ تحميل خدمة العملاء…" : "Loading customer service…")
+          : (ar ? "تعذر تحميل إعدادات خدمة العملاء." : "Could not load customer service settings.")}</p>
+        {!settingsLoading && (
+          <button type="button" className="underline" onClick={() => window.location.reload()}>
+            {ar ? "إعادة المحاولة" : "Try again"}
+          </button>
+        )}
+      </div>
+    );
+  }
+
   if (!isOpen) {
     return (
       <div className="calm-page calm-screen min-h-dvh-safe bg-muted flex items-center justify-center p-3 sm:p-6">
@@ -597,7 +631,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
         fontSize: settings.csFontSize ? `${settings.csFontSize}px` : undefined,
       }}
     >
-      <MobileAppHeader theme="light" title={t("cs.title")} />
+      <MobileAppHeader theme={settings.isDark ? "dark" : "light"} title={t("cs.title")} onBack={handleBack} />
 
       {/* Floating Alert Notice */}
       <AnimatePresence>
@@ -651,16 +685,17 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
       </AnimatePresence>
 
       {/* Architectural Hero Header */}
-      <header className={styles.heroSection} style={{ backgroundColor: settings.csCardBg || undefined }}>
-        <div className="max-w-7xl mx-auto relative z-10">
+      <header className={styles.heroSection} style={{ backgroundColor: settings.isDark ? undefined : settings.csCardBg || undefined }}>
+        <div className="max-w-6xl mx-auto relative z-10">
           <button
             type="button"
             onClick={handleBack}
+            disabled={isHub && authLoading}
             className="mb-6 inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-card/80 px-4 text-xs font-black transition-all hover:bg-muted"
-            aria-label={language === "ar" ? "الرجوع للصفحة السابقة" : "Go back"}
+            aria-label={backLabel}
           >
             {language === "ar" ? <ArrowRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-            {language === "ar" ? "رجوع" : "Back"}
+            {backLabel}
           </button>
 
           <div className="w-full space-y-3">
@@ -703,6 +738,16 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
             </Link>
 
             <Link
+              href="/complaints"
+              role="tab"
+              aria-selected={isComplaints}
+              className={`${styles.navTabLink} ${isComplaints ? styles.navTabLinkActive : ""}`}
+            >
+              <AlertCircle className="w-4 h-4" />
+              <span>{language === "ar" ? "تقديم شكوى" : "Submit a complaint"}</span>
+            </Link>
+
+            <Link
               href="/customerservice/support"
               role="tab"
               aria-selected={routeMeta.tabKey === "support"}
@@ -726,21 +771,12 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
               <span>{language === "ar" ? "الأسئلة الشائعة" : "FAQ"}</span>
               <ExternalLink className="w-3 h-3 opacity-60" />
             </Link>
-
-            <Link
-              href="/services"
-              className={styles.navTabLink}
-              title={language === "ar" ? "دليل الخدمات العقارية" : "Real Estate Services"}
-            >
-              <Compass className="w-4 h-4" />
-              <span>{language === "ar" ? "الخدمات" : "Services"}</span>
-            </Link>
           </nav>
         </div>
       </header>
 
       {/* Main Content Area */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-10">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-10">
         {/* Top Channels Strip (Displayed on Hub and Contact, configurable via settings) */}
         {settings.uiFlags?.show_cs_channels !== false && (routeMeta.tabKey === "hub" || routeMeta.tabKey === "contact") && (
           <section className="mb-12" aria-labelledby="channels-heading">
@@ -802,11 +838,11 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
         {routeMeta.tabKey === "hub" && (
           <div className="space-y-12">
             {/* Quick Gateways Grid */}
-            <section className="grid grid-cols-1 md:grid-cols-3 gap-6" aria-label={language === "ar" ? "بوابات سريعة" : "Quick portals"}>
+            <section className="grid grid-cols-1 md:grid-cols-2 gap-6" aria-label={language === "ar" ? "بوابات سريعة" : "Quick portals"}>
               {/* Card 1: Support Tickets Gateway */}
               <div className={`${styles.cardBase} p-6 flex flex-col justify-between`}>
                 <div>
-                  <div className="h-10 w-10 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 flex items-center justify-center mb-4">
+                  <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4">
                     <MessageSquare className="w-5 h-5" />
                   </div>
                   <h3 className="text-base font-black mb-1">
@@ -825,7 +861,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
                 <div className="mt-6">
                   <Link
                     href="/customerservice/support"
-                    className="inline-flex items-center gap-2 text-xs font-black text-amber-700 dark:text-amber-400 hover:underline"
+                    className="inline-flex items-center gap-2 text-xs font-black text-primary hover:underline"
                   >
                     <span>{language === "ar" ? "الانتقال لمركز التذاكر" : "Open Support Tickets"}</span>
                     {language === "ar" ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5 rotate-180" />}
@@ -836,7 +872,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
               {/* Card 2: FAQ Gateway */}
               <div className={`${styles.cardBase} p-6 flex flex-col justify-between`}>
                 <div>
-                  <div className="h-10 w-10 rounded-xl bg-blue-500/10 text-blue-700 dark:text-blue-400 flex items-center justify-center mb-4">
+                  <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4">
                     <HelpCircle className="w-5 h-5" />
                   </div>
                   <h3 className="text-base font-black mb-1">
@@ -851,36 +887,10 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
                 <div className="mt-6">
                   <Link
                     href="/customerservice/faq"
-                    className="inline-flex items-center gap-2 text-xs font-black text-blue-700 dark:text-blue-400 hover:underline"
+                    className="inline-flex items-center gap-2 text-xs font-black text-primary hover:underline"
                   >
                     <span>{language === "ar" ? "تصفح الأسئلة الشائعة" : "Browse FAQs"}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              </div>
-
-              {/* Card 3: Real Estate Services Gateway */}
-              <div className={`${styles.cardBase} p-6 flex flex-col justify-between`}>
-                <div>
-                  <div className="h-10 w-10 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center mb-4">
-                    <Compass className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-base font-black mb-1">
-                    {language === "ar" ? "الخدمات والطلبات العقارية" : "Real Estate Services Catalog"}
-                  </h3>
-                  <p className="text-xs text-muted-foreground font-medium leading-relaxed">
-                    {language === "ar"
-                      ? "طلب تقييم عقاري، استشارة قانونية، فحص هندسي، أو خدمات تسويقية متقدمة."
-                      : "Request property appraisal, legal advisory, engineering inspection, or marketing services."}
-                  </p>
-                </div>
-                <div className="mt-6">
-                  <Link
-                    href="/services"
-                    className="inline-flex items-center gap-2 text-xs font-black text-emerald-700 dark:text-emerald-400 hover:underline"
-                  >
-                    <span>{language === "ar" ? "استعراض دليل الخدمات" : "View Services Catalog"}</span>
-                    {language === "ar" ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5 rotate-180" />}
                   </Link>
                 </div>
               </div>
@@ -894,11 +904,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
                     <h2 id="hub-form-heading" className="text-lg font-black">
                       {language === "ar" ? "إرسال استفسار أو بلاغ مباشر" : "Send an Inquiry or Feedback"}
                     </h2>
-                    <p className="text-xs text-muted-foreground font-medium">
-                      {language === "ar"
-                        ? "أرسل رسالتك مباشرة وسيقوم فريق خدمة العملاء بالتواصل معك."
-                        : "Send your message directly and our team will get in touch with you."}
-                    </p>
+
                   </div>
                   <Link
                     href="/customerservice/contact"
@@ -913,6 +919,18 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
                 </div>
               </section>
             )}
+          </div>
+        )}
+
+        {isComplaints && (
+          <div className="grid items-start gap-6 lg:grid-cols-5">
+            <div className={`${styles.cardBase} min-w-0 p-5 sm:p-7 lg:col-span-2`}>
+              <ComplaintPolicy ar={language === "ar"} />
+            </div>
+            <section className={`${styles.cardBase} min-w-0 p-5 sm:p-7 lg:col-span-3`}>
+              <h2 className="mb-5 text-lg font-black">{language === "ar" ? "نموذج الشكوى" : "Complaint form"}</h2>
+              {renderFeedbackForm()}
+            </section>
           </div>
         )}
 
@@ -984,6 +1002,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
         {/* VIEW 3: SUPPORT TICKETS FOCUSED (/customerservice/support) */}
         {routeMeta.tabKey === "support" && (
           <div className="space-y-8">
+            {!showNewTicketForm && renderReceipt()}
             {!isAuthenticated ? (
               <section
                 className={`${styles.cardBase} p-8 text-center max-w-xl mx-auto space-y-5`}
@@ -1031,7 +1050,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
                         type="text"
                         value={ticketSearch}
                         onChange={(e) => setTicketSearch(e.target.value)}
-                        placeholder={language === "ar" ? "بحث برقم التذكرة أو المحتوى..." : "Search tickets..."}
+                        placeholder={language === "ar" ? "بحث برقم القيد أو الشكوى أو الإغلاق أو المحتوى..." : "Search tickets..."}
                         className="h-10 ps-9 rounded-xl text-xs font-medium"
                       />
                     </div>
@@ -1192,8 +1211,9 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
                         >
                           <div>
                             <div className="flex items-center justify-between gap-3 mb-2">
-                              <span className="text-xs font-mono font-black text-muted-foreground">
-                                #{ticket.id.slice(0, 8)}
+                              <span className="text-xs font-bold text-muted-foreground">
+                                {ticket.closedAt ? (language === "ar" ? "تاريخ الإغلاق" : "Closed") : (language === "ar" ? "تاريخ القيد" : "Registered")}
+                                {" "}{formatTicketDateTime(ticket.closedAt || ticket.createdAt, language === "ar" ? "ar" : "en")}
                               </span>
                               <span
                                 className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full ${ticketStatusStyleClass(ticket.status)}`}
@@ -1224,13 +1244,13 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
                             </p>
                           </div>
 
-                          <div className="border-t pt-3 flex items-center justify-between text-[11px] text-muted-foreground font-medium">
+                          <div className="border-t pt-3 flex flex-wrap gap-2 items-center justify-between text-[11px] text-muted-foreground font-medium">
                             <span className="flex items-center gap-1.5">
                               <Clock className="w-3.5 h-3.5" />
-                              <span>{formatTicketDateTime(ticket.updatedAt || ticket.createdAt, language === "ar" ? "ar" : "en")}</span>
+                              <TicketReferences ticket={ticket} ar={language === "ar"} />
                             </span>
                             <span className="text-amber-700 dark:text-amber-400 font-bold group-hover:underline">
-                              {language === "ar" ? "عرض التفاصيل" : "View Details"}
+                              {language === "ar" ? (ticket.status === "new" ? "عرض تفاصيل قيد المراجعة" : "عرض التفاصيل") : "View Details"}
                             </span>
                           </div>
                         </button>
@@ -1257,7 +1277,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <DialogTitle className="text-base sm:text-lg font-black flex items-center gap-2">
-                        <span>{language === "ar" ? "تذكرة الدعم" : "Support Ticket"} #{selectedTicket.id.slice(0, 8)}</span>
+                        <span>{language === "ar" ? "تذكرة الدعم" : "Support Ticket"} {ticketNumber(selectedTicket.registrationNumber)}</span>
                         <span className="text-[10px] font-black uppercase tracking-wider rounded bg-muted px-2 py-0.5 border">
                           {selectedTicket.type === "complaint"
                             ? language === "ar"
@@ -1273,8 +1293,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
                         </span>
                       </DialogTitle>
                       <DialogDescription className="mt-1 text-xs text-muted-foreground font-medium">
-                        {language === "ar" ? "تاريخ الإنشاء: " : "Created: "}
-                        {formatTicketDateTime(selectedTicket.createdAt, language === "ar" ? "ar" : "en")}
+                        <TicketReferences ticket={selectedTicket} ar={language === "ar"} />
                       </DialogDescription>
                     </div>
 
@@ -1400,10 +1419,28 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
     </div>
   );
 
-  // Helper renderer for feedback form with proper label IDs
+  function renderReceipt() {
+    if (!receipt) return null;
+    return (
+      <div role="status" ref={receiptRef}
+        className="mx-auto max-w-3xl rounded-xl border border-emerald-500/40 bg-card p-4">
+        <strong>{receipt.type === "complaint"
+          ? (language === "ar" ? "إيصال تسجيل الشكوى" : "Complaint registration receipt")
+          : (language === "ar" ? "تم استلام رسالتك" : "Message received")}</strong>
+        <TicketReferences ticket={tickets.find(t => t.id === receipt.id) ?? receipt} ar={language === "ar"} />
+        <button type="button" className="text-xs underline" onClick={() => setReceipt(null)}>
+          {language === "ar" ? "إخفاء الإيصال" : "Dismiss receipt"}
+        </button>
+      </div>
+    );
+  }
+
   function renderFeedbackForm() {
     return (
-      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <form onSubmit={handleSubmit} className="space-y-5" noValidate={type !== "complaint"}>
+        {type !== "complaint" && <p className="text-sm text-muted-foreground">
+          {language === "ar" ? "أرسل رسالتك مباشرة، يقوم فريق خدمة العملاء بالتواصل معك أو بالرد عليك خلال يومين عمل" : "Send your message directly. Customer service will contact you or reply within two business days."}
+        </p>}
         {/* Name input */}
         <div className="space-y-1.5">
           <Label htmlFor="cs-name" className="text-xs font-black">
@@ -1411,6 +1448,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
           </Label>
           <Input
             id="cs-name"
+            maxLength={120}
             value={name}
             onChange={(e) => setName(e.target.value)}
             disabled={isSubmitting}
@@ -1421,7 +1459,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
         </div>
 
         {/* Message Type Selector */}
-        <div className="space-y-1.5">
+        {!isComplaints && <div className="space-y-1.5">
           <Label className="text-xs font-black">
             {language === "ar" ? "نوع الرسالة أو الطلب" : "Inquiry Type"}
           </Label>
@@ -1463,8 +1501,12 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
               {language === "ar" ? "اقتراح" : "Suggestion"}
             </button>
           </div>
-        </div>
+        </div>}
 
+        {type === "complaint" && !isComplaints && <ComplaintPolicy ar={language === "ar"} />}
+        {type === "complaint" && !isComplaints && !receipt && (
+          <p className="text-xs">{language === "ar" ? "يصدر رقم الشكوى وتاريخها تلقائيًا عند الإرسال." : "Your complaint number and date will appear upon submission."}</p>
+        )}
         {/* Preferred Contact Method */}
         <div className="space-y-1.5">
           <Label className="text-xs font-black">
@@ -1495,7 +1537,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
               }`}
             >
               <Phone className="w-3.5 h-3.5" />
-              <span>{language === "ar" ? "الجوال / هاتف" : "Phone"}</span>
+              <span>{language === "ar" ? "رقم جوال" : "Phone"}</span>
             </button>
           </div>
         </div>
@@ -1509,6 +1551,7 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
             <Input
               id="cs-email"
               type="email"
+              maxLength={254}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               disabled={isSubmitting}
@@ -1526,6 +1569,8 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
             <Input
               id="cs-phone"
               type="tel"
+              pattern="[+]?[0-9٠-٩][0-9٠-٩ \-]{5,38}[0-9٠-٩]"
+              maxLength={40}
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value)}
               disabled={isSubmitting}
@@ -1597,11 +1642,12 @@ export function CustomerServicePage({ sourcePath }: CustomerServicePageProps = {
             </>
           ) : (
             <>
-              <span>{t("cs.submit")}</span>
+              <span>{type === "complaint" ? (language === "ar" ? "إرسال الشكوى" : "Submit complaint") : t("cs.submit")}</span>
               <Send className="w-3.5 h-3.5" />
             </>
           )}
         </Button>
+        {renderReceipt()}
       </form>
     );
   }

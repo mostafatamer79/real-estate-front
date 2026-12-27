@@ -84,7 +84,7 @@ export default function RenewSubscriptionPage() {
   const isPendingPayment =
     !status?.active &&
     Boolean(
-      currentSub?.id &&
+      currentSub?.id && Number(currentSub.amount) > 0 &&
         (currentSub.status === "معلق" ||
           currentSub.status === "في انتظار الدفع" ||
           currentSub.status === "pending")

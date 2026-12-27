@@ -21,3 +21,45 @@
 }
 
 .state svg { width: 1.25rem; height: 1.25rem; }
+
+/* Keep the selected scene visible while using the platform's request wizard. */
+[data-panorama]:has(> .image) {
+  min-height: 100svh;
+  background: #081e20;
+  --network-surface: #fffdf8;
+  --network-line: #c0cec9;
+  --network-ink: #122e2e;
+  --network-muted: #486262;
+  --network-accent: #1b635c;
+}
+:global(.dark) [data-panorama]:has(> .image) {
+  --network-surface: #11282b;
+  --network-line: #3a5759;
+  --network-ink: #f7f5ec;
+  --network-muted: #c4d4cf;
+  --network-accent: #f4d697;
+}
+.image { position: absolute; inset: 0; z-index: -1; max-height: 100svh; overflow: hidden; }
+.image img { object-fit: cover; object-position: 28% center; }
+.image::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(0deg,#081e20, #081e20bb 40%, #061a1d40 95%),
+    linear-gradient(to left,#041617d9, #04161711 90%);
+}
+[data-panorama] .shell { padding-block: clamp(18px,4svh,44px) 42px; }
+[data-panorama] .back { background: #03151969; border: 1px solid #fff5; border-radius: 24px; color: #fff; }
+[data-panorama] .back:hover { background: #102e30; }
+[data-panorama] .orientation { color: #fffaf0; margin-block: 1.1rem 1.6rem; }
+.category { display: block; font-size: .95rem; font-weight: 600; color: #ffdda2; }
+[data-panorama] .orientation h1 { margin-top: .4rem; font-size: clamp(1.8rem,4vw,3.2rem); overflow-wrap: anywhere; }
+[data-panorama] .shell > :is(p,div[role="alert"]) { color: white; }
+@media(max-width:740px) {
+  [data-panorama] .orientation { margin-block: 1rem; }
+  [data-panorama] .shell { padding-block-start: 14px; }
+  [data-panorama] .back { margin-bottom: 0; }
+}
+
+@media(max-width:760px) and (orientation:portrait) {
+  .image { height: 24rem; mask-image: linear-gradient(black 60%, transparent); }
+  .image img { object-position: center 57%; }
+}

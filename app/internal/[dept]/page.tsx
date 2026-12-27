@@ -32,6 +32,8 @@ import { Role } from "@/types/user";
 import {
   canonicalDeptSlug,
   canAccessDepartment,
+  isPropertyAccount,
+  canOpenWorkspace,
   resolveDepartmentNavigation,
 } from "@/lib/redesign-department-navigation";
 
@@ -147,10 +149,17 @@ export default function DepartmentDashboard() {
   const dept = canonicalDeptSlug(deptParam);
   const view = searchParams.get('view') || 'dashboard';
   const config = DEPT_CONFIG[dept];
-  const { isOpen, message, isAdmin } = useSectionGuard('internal');
   const { t } = useLanguage();
   const { settings } = useSettings();
-  const { user, isLoading: authLoading } = useAuth();
+  const { isOpen, message, isAdmin } = useSectionGuard(
+    settings.sectionFlags.internal === undefined ? 'buildingmanagement' : 'internal'
+  );
+  const { user, isLoading: authLoading } = useAuth({ refreshAccess: true });
+  const allowedDepartments = settings.uiFlags?.show_agents_all_departments_access
+    ? settings.textOverrides?.agents_accessible_departments : undefined;
+  const canOpen = view === 'requests'
+    ? !isPropertyAccount(user?.role) && canAccessDepartment(user, dept)
+    : canOpenWorkspace(user, dept, allowedDepartments);
   const [stats, setStats] = useState({ pending: 0, inProgress: 0, done: 0 });
   const [mgrSummary, setMgrSummary] = useState<ManagerDashboardSummary | null>(null);
   const [mgrFetched, setMgrFetched] = useState(false);
@@ -174,10 +183,14 @@ export default function DepartmentDashboard() {
       return;
     }
 
-    if (!canAccessDepartment(user, dept)) {
+    if (view === "requests" && isPropertyAccount(user.role)) {
+      router.replace("/wallet?tab=requests");
+      return;
+    }
+    if (!canOpen) {
       const departments = Array.isArray(user.departments) ? user.departments : [];
-      const accessibleDept = ['properties', 'finance', 'legal', 'marketing', 'employees'].find(d => canAccessDepartment(user, d))
-        || departments.map(d => canonicalDeptSlug(String(d))).find(d => canAccessDepartment(user, d));
+      const accessibleDept = ['properties', 'finance', 'legal', 'marketing', 'employees'].find(d => canOpenWorkspace(user, d, allowedDepartments))
+        || departments.map(d => canonicalDeptSlug(String(d))).find(d => canOpenWorkspace(user, d, allowedDepartments));
       if (accessibleDept && accessibleDept !== dept) {
         router.replace(`/internal/${accessibleDept}`);
       } else {
@@ -206,6 +219,7 @@ export default function DepartmentDashboard() {
       return;
     }
 
+    if (isPropertyAccount(user.role) || !canAccessDepartment(user, dept)) return;
     // Non-manager: dept-specific service request counts (best-effort)
     api.get(`/service-requests/by-department/${dept}?countOnly=true`)
       .then(res => {
@@ -218,9 +232,9 @@ export default function DepartmentDashboard() {
         }
       })
       .catch(() => {});
-  }, [dept, navResolution.needsReplace, authLoading, user, router, view, searchParams, settings.moduleFlags]);
+  }, [dept, canOpen, allowedDepartments, navResolution.needsReplace, authLoading, user, router, view, searchParams, settings.moduleFlags]);
 
-  if (navResolution.needsReplace) {
+  if (navResolution.needsReplace || authLoading || !canOpen) {
     return (
       <div className="calm-page calm-screen flex items-center justify-center min-h-screen">
         <Loader2 className="w-8 h-8 animate-spin text-slate-600" />

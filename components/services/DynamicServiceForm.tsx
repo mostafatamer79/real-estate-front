@@ -158,6 +158,7 @@ interface DynamicServiceFormProps {
   successRedirect?: string;
   /** Enables the public request steps and supplies the summary title. */
   requestTitle?: string;
+  onServiceChange?: (service: string) => void;
   /** Replaces the legacy submit action for embedded forms. */
   renderActions?: (actions: DynamicServiceFormActions) => React.ReactNode;
 }
@@ -170,6 +171,7 @@ export default function DynamicServiceForm({
   successRedirect = "/wallet",
   renderActions,
   requestTitle,
+  onServiceChange,
 }: DynamicServiceFormProps) {
   const router = useRouter();
   const { language } = useLanguage();
@@ -242,8 +244,12 @@ export default function DynamicServiceForm({
     });
   }, [user, isAuthenticated, def]);
 
-  const setValue = (id: string, value: FieldValue) =>
+  const setValue = (id: string, value: FieldValue) => {
     setValues((prev) => ({ ...prev, [id]: value }));
+    if (onServiceChange && typeof value === "string" && def.fields.some(f => f.id === id && f.target === "serviceType")) {
+      onServiceChange(value);
+    }
+  };
 
   const visibleFields = useMemo(
     () => def.fields.filter((f) => isFieldVisible(f, values)),
@@ -680,7 +686,7 @@ export default function DynamicServiceForm({
               }
               const showSection = !!f.section && f.section !== lastSection;
               if (f.section) lastSection = f.section;
-              const span = f.half ? "" : "md:col-span-2";
+              const span = f.half && displayedFields.length > 1 ? "" : "md:col-span-2";
               return (
                 <div key={f.id} className={`contents`}>
                   {showSection && (

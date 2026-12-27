@@ -82,4 +82,4 @@ export interface Invoice {
     id: string;
 }
 
-export type WalletTab = 'invoices' | 'commission' | 'files' | 'invest';
+export type WalletTab = 'requests' | 'invoices' | 'commission' | 'files' | 'invest';

@@ -64,6 +64,10 @@ export type CustomerServiceFaqCategory = {
 };
 
 export type CustomerServiceFeedback = {
+  registrationNumber?: string;
+  complaintNumber?: string | null;
+  closureNumber?: string | null;
+  closedAt?: string | null;
   id: string;
   name: string;
   contactMethod: 'email' | 'phone';
@@ -100,6 +104,7 @@ export type OfferReport = {
 };
 
 export type InfoTab = {
+  isVisible?: boolean;
   id: string;
   key: string;
   titleAr: string;
@@ -356,6 +361,11 @@ export const customerServiceFeedbackApi = {
 export const infoContentApi = {
   getAll: (): Promise<{ success: boolean; data: { tabs: InfoTab[]; blocks: InfoBlock[] } }> =>
     api.get('/info-content').then((r) => r.data),
+
+  getAdmin: (): Promise<{ success: boolean; data: { tabs: InfoTab[]; blocks: InfoBlock[] } }> =>
+    api.get('/info-content/admin').then((r) => r.data),
+  setVisibility: (target: 'terms' | 'intellectual-property' | 'all', visible: boolean): Promise<{ success: boolean }> =>
+    api.patch('/info-content/visibility', { target, visible }).then((r) => r.data),
 
   resetDefaults: (): Promise<{ success: boolean; data: { tabs: InfoTab[]; blocks: InfoBlock[] } }> =>
     api.post('/info-content/reset-defaults', {}).then((r) => r.data),

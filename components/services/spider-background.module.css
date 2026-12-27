@@ -1,0 +1,12 @@
+.background { position: absolute; inset: 0; z-index: 0; border-radius: inherit; overflow: hidden; pointer-events: none; contain: paint; }
+.grid { position: absolute; inset: -48px; opacity: .12; background-image: linear-gradient(var(--network-line) 1px, transparent 1px), linear-gradient(90deg, var(--network-line) 1px, transparent 1px); background-size: 48px 48px; mask-image: radial-gradient(ellipse at center, #000 10%, transparent 72%); }
+.glow { position: absolute; width: 75%; aspect-ratio: 1; left: -25%; top: -55%; opacity: .6; background: radial-gradient(circle, color-mix(in srgb, var(--network-accent) 25%, transparent), transparent 68%); }
+.secondGlow { left: auto; right: -25%; top: auto; bottom: -55%; background: radial-gradient(circle, color-mix(in srgb, var(--brand-sky, #8fc5e8) 28%, transparent), transparent 68%); }
+@media (prefers-reduced-motion: no-preference) {
+  .grid { animation: grid-drift 16s linear infinite; }
+  .glow { animation: glow-drift 10s ease-in-out infinite alternate; }
+  .secondGlow { animation-duration: 14s; animation-direction: alternate-reverse; }
+  @keyframes grid-drift { to { transform: translate3d(48px, 48px, 0); } }
+  @keyframes glow-drift { to { transform: translate3d(25%, 30%, 0) scale(1.15); opacity: .85; } }
+}
+@media (prefers-reduced-motion: reduce) { .background * { animation: none !important; } }

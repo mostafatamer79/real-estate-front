@@ -9,13 +9,12 @@ const footer = fs.readFileSync(path.join(root, 'app/src/components/Footer.tsx'),
 const styles = fs.readFileSync(path.join(root, 'app/globals.css'), 'utf8');
 
 test('mobile footer removes the top call-us action but keeps contact details', () => {
-  const mobileStart = footer.indexOf('MOBILE LAYOUT');
-  const mobileFooter = footer.slice(mobileStart);
+  const mobileFooter = footer; // Both breakpoints render the same contact list.
 
   assert.equal(mobileFooter.includes('t("footer.call_us")'), false);
   assert.equal(mobileFooter.includes('aria-label="Email"'), false);
   assert.equal(mobileFooter.includes('aria-label="X"'), false);
-  assert.match(mobileFooter, /mobile-contact-block/);
+  assert.match(mobileFooter, /<h3[^>]*>\{t\("footer\.contact"\)\}<\/h3>\s*<ul className=\{styles\.linkList\}/);
   assert.match(mobileFooter, /settings\.contactEmail/);
 });
 

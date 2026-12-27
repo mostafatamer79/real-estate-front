@@ -1,5 +1,6 @@
 "use client";
 
+import { ScenePicker } from "@/components/services/ScenePicker";
 import { loadServiceRequestPages } from "@/lib/service-request-pages";
 import ProviderRequestPanel from "@/components/providers/ProviderRequestPanel";
 import React, { useState, useEffect } from "react";
@@ -66,7 +67,7 @@ export default function AdminServicesManagementPage() {
   const { settings, saveSettings, isLoading, refetch } = useSettings();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [editingService, setEditingService] = useState<{ name: string; displayName: string; description: string } | null>(null);
+  const [editingService, setEditingService] = useState<{ name: string; displayName: string; description: string; sceneId?: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [savePopupOpen, setSavePopupOpen] = useState(false);
@@ -215,6 +216,7 @@ export default function AdminServicesManagementPage() {
       category: service.category,
       name,
       status: service.status,
+      sceneId: service.sceneId,
       createdAt: new Date().toISOString(),
     };
     setLocalCustomServices((current) => [...current, created]);
@@ -740,7 +742,7 @@ export default function AdminServicesManagementPage() {
                 className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-background dark:bg-slate-950 px-6 text-[11px] font-black uppercase tracking-widest text-foreground dark:text-white transition-all hover:bg-black hover:text-white disabled:opacity-50"
               >
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                حفظ الأسعار
+                حفظ التغييرات
               </button>
             </div>
           </div>
@@ -815,7 +817,15 @@ export default function AdminServicesManagementPage() {
                     </button>
                   </div>
 
-                  <button type="button" onClick={() => setEditingService({ name: service, displayName: getServiceDisplayName(activeServiceCategory, service, localCustomServices), description: localCustomServices.find(item => item.category === activeServiceCategory && item.name === service)?.description || '' })} className="mt-3 h-10 w-full rounded-xl border border-border px-3 text-sm">إعادة تسمية الخدمة وتعديل التفاصيل</button>
+                  <button type="button" onClick={() => {
+                    const current = localCustomServices.find(item => item.category === activeServiceCategory && item.name === service);
+                    setEditingService({
+                      name: service,
+                      displayName: getServiceDisplayName(activeServiceCategory, service, localCustomServices),
+                      description: current?.description || "",
+                      sceneId: current?.sceneId,
+                    });
+                  }} className="mt-3 min-h-10 w-full rounded-xl border border-border px-3 text-sm">تعديل الاسم والتفاصيل والصورة</button>
                   {(
                     <button
                       type="button"
@@ -1250,16 +1260,26 @@ export default function AdminServicesManagementPage() {
       )}
 
       <Dialog open={!!editingService} onOpenChange={open => { if (!open) setEditingService(null); }}>
-        <DialogContent dir="rtl">
-          <DialogHeader><DialogTitle>تعديل الخدمة</DialogTitle><DialogDescription>يتغير الاسم المعروض وتبقى الطلبات والأسعار السابقة مرتبطة بالخدمة. اضغط تطبيق التعديل ثم حفظ التغييرات لاعتماد الاسم الجديد.</DialogDescription></DialogHeader>
-          <label className="space-y-2">اسم الخدمة<input className="w-full rounded-lg border p-3" value={editingService?.displayName || ''} onChange={e => setEditingService(current => current && ({ ...current, displayName: e.target.value }))} /></label>
-          <label className="space-y-2">التفاصيل<textarea className="w-full rounded-lg border p-3" value={editingService?.description || ''} onChange={e => setEditingService(current => current && ({ ...current, description: e.target.value }))} /></label>
+        <DialogContent dir="rtl" closeLabel="إغلاق" className="grid max-h-[90dvh] gap-4 overflow-y-auto p-5 sm:p-6">
+          <DialogHeader className="ps-12"><DialogTitle>تعديل الخدمة</DialogTitle><DialogDescription>تظل الطلبات والأسعار مرتبطة بالخدمة. اضغط «تطبيق التعديل» ثم «حفظ التغييرات» لاعتماد التعديلات.</DialogDescription></DialogHeader>
+          <label className="space-y-2 text-sm font-semibold">اسم الخدمة<input className="mt-1 block w-full rounded-lg border bg-background p-3 font-normal" value={editingService?.displayName || ''} onChange={e => setEditingService(current => current && ({ ...current, displayName: e.target.value }))} /></label>
+          <label className="space-y-2 text-sm font-semibold">التفاصيل<textarea className="mt-1 block w-full rounded-lg border bg-background p-3 font-normal" value={editingService?.description || ''} onChange={e => setEditingService(current => current && ({ ...current, description: e.target.value }))} /></label>
+          {editingService && <ScenePicker category={activeServiceCategory} name={editingService.name}
+            value={editingService.sceneId} onChange={sceneId => setEditingService(current => current && ({ ...current, sceneId }))} />}
           <DialogFooter><Button onClick={() => {
             if (!editingService?.displayName.trim()) { toast.error('أدخل اسم الخدمة'); return; }
-            const { name, displayName, description } = editingService;
+            const { name, displayName, description, sceneId } = editingService;
             setLocalCustomServices(current => {
               const existing = current.find(item => item.category === activeServiceCategory && item.name === name);
-              return [...current.filter(item => !(item.category === activeServiceCategory && item.name === name)), { ...(existing || { id: `base_${activeServiceCategory}_${name}`, category: activeServiceCategory, name, status: 'enabled' as const }), displayName: displayName.trim(), description: description.trim() }];
+              const updated = {
+                ...(existing ?? {
+                  id: `base_${activeServiceCategory}_${name}`, category: activeServiceCategory, name,
+                  status: getServiceItemStatus(activeServiceCategory, name),
+                }),
+                displayName: displayName.trim() === name ? undefined : displayName.trim(),
+                description: description.trim(), sceneId,
+              };
+              return existing ? current.map(item => item === existing ? updated : item) : [...current, updated];
             });
             setEditingService(null);
           }}>تطبيق التعديل</Button></DialogFooter>
@@ -1477,7 +1497,7 @@ interface CreateServiceItemModalProps {
 
 function CreateServiceItemModal({ categories, defaultCategory, onClose, onCreate }: CreateServiceItemModalProps) {
   const safeDefaultCategory = categories.some((category) => category.id === defaultCategory) ? defaultCategory : "postPurchase";
-  const [form, setForm] = useState<{ category: string; name: string; price: string; status: ServiceItemStatus }>({
+  const [form, setForm] = useState<{ category: string; name: string; price: string; status: ServiceItemStatus; sceneId?: string }>({
     category: safeDefaultCategory,
     name: "",
     price: "",
@@ -1542,6 +1562,9 @@ function CreateServiceItemModal({ categories, defaultCategory, onClose, onCreate
               autoFocus
             />
           </div>
+
+          <ScenePicker category={form.category} name={form.name} value={form.sceneId}
+            onChange={sceneId => setForm(current => ({ ...current, sceneId }))} />
 
           <div>
             <label className={labelCls}>السعر الأولي</label>

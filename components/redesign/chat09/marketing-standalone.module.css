@@ -35,7 +35,7 @@
   position: relative;
   width: 100%;
   min-height: 100dvh;
-  background-color: var(--mkt-pearl);
+  background-color: transparent;
   color: var(--mkt-text-primary);
   font-family: inherit;
   overflow-x: clip;

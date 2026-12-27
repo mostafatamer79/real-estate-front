@@ -30,7 +30,7 @@
   position: relative;
   min-height: calc(100vh - 4rem);
   width: 100%;
-  background-color: var(--cp-pearl);
+  background-color: transparent;
   color: var(--cp-text);
   transition: background-color 200ms ease, color 200ms ease;
   overflow-wrap: break-word;
@@ -62,7 +62,7 @@
   --cp-btn-hover: #f1cc94;
   --cp-hairline: rgba(230, 187, 120, 0.09);
 
-  background-color: var(--cp-pearl);
+  background-color: transparent;
   color: var(--cp-text);
 }
 

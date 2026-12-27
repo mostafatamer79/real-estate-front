@@ -8,7 +8,7 @@ const jsx = require('react/jsx-runtime');
 function dialog(method, enabled = true, target = { invoiceId: 'invoice' }) {
   const calls = [];
   let state = 0;
-  const states = [200, false, false, method, '0500000000'];
+  const states = [false];
   const react = { useState: () => [states[state++], () => {}], useEffect: () => {} };
   const ui = new Proxy({}, { get: (_, key) => key });
   const api = {
@@ -48,8 +48,16 @@ test('disabled Geidea never falls back to Paylink', async () => {
   await button.props.onClick();
   assert.equal(calls.some(x => ['paylink', 'redirect', 'geidea'].includes(x[0])), false);
 });
-test('wallet-balance invoice payment remains available', async () => {
-  const { calls, button } = dialog('balance', false);
+test('direct payment does not use wallet balance', async () => {
+  const { calls, button } = dialog('balance', true);
   await button.props.onClick();
-  assert.deepEqual(calls, [['wallet', 'invoice', 'balance']]);
+  assert.equal(calls.some(x => x[0] === 'wallet'), false);
+  assert.equal(calls[0][0], 'geidea');
+});
+
+test('no checkout button for zero, negative or invalid dues', () => {
+  for (const price of [0, -1, NaN, Infinity]) {
+    const { button } = dialog('credit', true, { subscriptionId: 'sub', price });
+    assert.equal(button, undefined);
+  }
 });

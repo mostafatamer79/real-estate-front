@@ -236,9 +236,11 @@
   opacity: 0.85;
 }
 
-.bottom {
+.mapActions {
   display: flex;
-  justify-content: start;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
   padding: 10px clamp(12px, 2vw, 24px);
 }
 .explorer .scan {
@@ -256,7 +258,10 @@
   box-shadow: none;
   transition: background-color 150ms ease, border-color 150ms ease;
 }
-.explorer .scan:hover { background: var(--surface-subtle); border-color: var(--gold-accent); }
+.mapActions .scan:first-child { background: #205a89; color: white; }
+.mapActions .scan:first-child:hover { background: #153f62; color: white; }
+.mapActions .scan:first-child svg { color: inherit; }
+.explorer .scan:hover { background: var(--surface-subtle); color: var(--foreground); border-color: var(--gold-accent); }
 .scan svg { color: var(--gold-accent); }
 .scan:dir(rtl) .scanArrow { transform: scaleX(-1); }
 .scan:focus-visible, .pin:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

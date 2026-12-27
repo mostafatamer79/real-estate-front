@@ -114,3 +114,23 @@
   .steps li > span { flex: none; width: 1.55rem; }
   .review { grid-template-columns: minmax(0, 1fr); }
 }
+
+[data-panorama] .layout { color: var(--network-ink); }
+[data-panorama] .steps {
+  padding: .3rem 1.2rem 0;
+  background: var(--network-surface);
+  border-radius: 1rem 1rem 0 0;
+}
+[data-panorama] .form { margin-block-start: -1rem; border: none; border-radius: 0 0 1rem 1rem; }
+[data-panorama] .summary { top: 1.5rem; border: 1px solid #ffffff42; background: #0a2021dc; color: #fffdf4; backdrop-filter: blur(16px); }
+[data-panorama] .summary dt, [data-panorama] .priceNote { color: #d2e0de; }
+[data-panorama] .summaryTitle { color: #ffdda2; }
+[data-panorama] .summary dl > div { border-color: #ffffff38; }
+[data-panorama] .actions button { border-radius: 24px; padding-inline: 1.5rem; }
+[data-panorama] .actions button[type=submit] { background: #12463f; color: white; }
+[data-panorama] .actions button[type=submit]:hover { background: #0b352e; }
+@media(max-width:740px) {
+  [data-panorama] .steps { padding-inline: .8rem; }
+  [data-panorama] .actions { flex-wrap: nowrap; }
+  [data-panorama] .actions button { flex: auto; padding-inline: .7rem; }
+}

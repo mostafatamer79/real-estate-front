@@ -42,7 +42,7 @@
   isolation: isolate;
   width: 100%;
   min-height: 100dvh;
-  background-color: var(--od-page-bg) !important;
+  background-color: transparent !important;
   color: var(--od-text-main) !important;
   font-family: inherit;
   overflow-x: clip;

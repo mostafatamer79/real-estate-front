@@ -1228,3 +1228,6 @@
     font-size: 22px;
   }
 }
+
+/* Let the shared Saudi platform background remain visible. */
+.subscriptionPage, :global(.dark) .subscriptionPage { background-color: transparent !important; }

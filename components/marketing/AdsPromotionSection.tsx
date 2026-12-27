@@ -208,7 +208,9 @@ export default function AdsPromotionSection() {
                                 action: () => setView('history')
                             }
                         ].map((item, i) => (
-                            <motion.div
+                            <motion.button
+                                type="button"
+                                data-marketing-action
                                 key={item.id}
                                 initial={{ opacity: 0, y: 20 }}
                                 animate={{ opacity: 1, y: 0 }}
@@ -232,12 +234,12 @@ export default function AdsPromotionSection() {
                                     <span>{t('marketing.ads.manage')}</span>
                                     <ChevronRight className="w-3 h-3 transition-transform group-hover:translate-x-1" />
                                 </div>
-                            </motion.div>
+                            </motion.button>
                         ))}
                     </div>
 
                     {/* Quick Stats Banner */}
-                    <div className="calm-panel bg-card dark:bg-slate-900 rounded-[1.25rem] p-10 flex flex-wrap gap-12 items-center justify-between text-foreground dark:text-white shadow-sm dark:shadow-2xl shadow-blue-900/20">
+                    <div data-marketing-summary className="calm-panel bg-card dark:bg-slate-900 rounded-[1.25rem] p-10 flex flex-wrap gap-12 items-center justify-between text-foreground dark:text-white shadow-sm dark:shadow-2xl shadow-blue-900/20">
                         <div className="flex items-center gap-3 md:gap-6">
                             <div className="calm-icon w-16 h-16 rounded-2xl bg-muted dark:bg-card/10 flex items-center justify-center">
                                 <Mail className="w-8 h-8 text-blue-400" />

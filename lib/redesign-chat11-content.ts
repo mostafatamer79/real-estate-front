@@ -185,8 +185,8 @@ export function resolveInfoTab(
   };
 
   const raw = (requestedTab || "").trim().toLowerCase();
-  const normalized = aliasMap[raw] || raw;
   const validKeys = validTabs.map((t) => t.key);
+  const normalized = validKeys.includes(raw) ? raw : aliasMap[raw] || raw;
 
   if (validKeys.includes(normalized)) {
     return normalized;

@@ -42,19 +42,24 @@ test('SignIn Close action avoids protected login loops when redirecting', () => 
   assert.match(signInSource, /publicLoginExit\(returnTo\)/);
 });
 
-test('SignIn mounts the interactive architectural courtyard SVG inside the frame layout', () => {
-  assert.match(signInSource, /<LoginCinematicArt\s+language=\{language\}\s*\/>/);
-  assert.doesNotMatch(signInSource, /login-gateway-v1/);
-  assert.match(signInSource, /styles\.frameBackdrop/);
-  assert.match(signInSource, /styles\.frameCard/);
-  assert.doesNotMatch(signInSource, /trusted by \d+|100% guarantee|\d+ sold|\d+ reviews/i);
+test('Login and verification share a lightweight frame with support below the form', () => {
+  const frame = fs.readFileSync(path.join(__dirname, '../components/auth/AuthFrame.tsx'), 'utf8');
+  const otp = fs.readFileSync(path.join(__dirname, '../app/verify-otp/page.tsx'), 'utf8');
+  for (const page of [signInSource, otp]) {
+    assert.match(page, /<AuthFrame>/);
+    assert.match(page, /<\/form>[\s\S]*href="\/customerservice"/);
+    assert.doesNotMatch(page, /login-gateway-v1/);
+    assert.doesNotMatch(page, /trusted by \d+|100% guarantee|\d+ sold|\d+ reviews/i);
+  }
+  assert.doesNotMatch(frame + cssSource, /LoginRippleBackground|unique-courtyard|three\b|<canvas/);
+  assert.match(frame, /settings\.logoBlackUrl/);
+  assert.match(cssSource, /auth-building\.svg/);
+  assert.match(frame, /styles\.frameStage/);
 });
 
-test('sign-in.module.css defines homepage stone and green palette with mobile and reduced-motion support', () => {
-  assert.match(cssSource, /--stone:\s*#e8e1d5/);
-  assert.match(cssSource, /--paper:\s*#f4f1eb/);
-  assert.match(cssSource, /--green:\s*#354d3b/);
+test('Sign-in uses a centered single column on desktop and mobile and respects reduced motion', () => {
+  assert.match(cssSource, /\.frameStage\s*\{[^}]*flex-direction: column/);
   assert.match(cssSource, /min-height:\s*44px/);
-  assert.match(cssSource, /@media \(max-width: 767px\)/);
+  assert.match(cssSource, /\.frameCard\s*\{[^}]*width: min\(100%, 390px\)[^}]*margin: 0 auto auto/);
   assert.match(cssSource, /prefers-reduced-motion/);
 });

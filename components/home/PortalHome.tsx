@@ -7,15 +7,12 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/context/LanguageContext";
 import { useSettings } from "@/context/SettingsContext";
-import { opinionApi } from "@/lib/api";
 import { loginHref, safeReturnTo } from "@/lib/auth-navigation";
-import HelpfulRating, { type HelpfulRatingFeedback } from "@/components/kokonutui/helpful-rating";
 import { isPublicBrowsingPath } from "@/lib/seo";
 import Footer from "@/app/src/components/Footer";
 import NocheHero from "./NocheHero";
 import HomeHeader from "./HomeHeader";
 import HowItWorks from "./HowItWorks";
-import PlatformOfferShowcase from "./PlatformOfferShowcase";
 import { Mark, MarkerText } from "@/components/kokonutui/marker-text";
 import "./portal-home.css";
 
@@ -44,7 +41,7 @@ const FEATURE_NODES: FeatureNode[] = [
     num: "01",
     labelAr: "اكتشف العقارات",
     labelEn: "Explore Properties",
-    shortAr: "ابحث، قارن، واقترب",
+    shortAr: "ابحث عن العقار المناسب",
     shortEn: "Search, compare, explore",
     titleAr: "اكتشف العقارات",
     titleEn: "Explore Properties",
@@ -62,7 +59,7 @@ const FEATURE_NODES: FeatureNode[] = [
     num: "02",
     labelAr: "اطلب خدمة",
     labelEn: "Request a Service",
-    shortAr: "من الاختيار إلى المتابعة",
+    shortAr: "اختر خدمتك وتابع تنفيذها",
     shortEn: "From selection to tracking",
     titleAr: "اطلب الخدمة المناسبة",
     titleEn: "Request the Right Service",
@@ -80,7 +77,7 @@ const FEATURE_NODES: FeatureNode[] = [
     num: "03",
     labelAr: "نظّم أعمالك",
     labelEn: "Organize Operations",
-    shortAr: "أملاكك وتفاصيلها",
+    shortAr: "أدر أملاكك من مكان واحد",
     shortEn: "Properties & details",
     titleAr: "نظّم أعمالك العقارية",
     titleEn: "Organize Your Operations",
@@ -98,7 +95,7 @@ const FEATURE_NODES: FeatureNode[] = [
     num: "04",
     labelAr: "تابع طلباتك",
     labelEn: "Track Your Requests",
-    shortAr: "خطوات واضحة في حسابك",
+    shortAr: "اطّلع على آخر المستجدات",
     shortEn: "Clear steps in your account",
     titleAr: "تابع التفاصيل من حسابك",
     titleEn: "Track Details in Your Account",
@@ -123,8 +120,8 @@ const BASE_SERVICE_IDS = [
 
 const ABOUT_CAPABILITIES = [
   {
-    titleAr: "المحفظة والمالية",
-    titleEn: "Wallet & Financials",
+    titleAr: "الفواتير والمدفوعات",
+    titleEn: "Invoices & Payments",
     textAr:
       "راجع الفواتير والعمولات والمستندات والاستثمارات المرتبطة بحسابك، واحتفظ بتفاصيلها في مكان واحد.",
     textEn:
@@ -170,50 +167,12 @@ const ABOUT_CAPABILITIES = [
   },
 ];
 
-const PLATFORM_OFFERS = [
-  {
-    num: "01",
-    titleAr: "نظام الإدارة الداخلية",
-    titleEn: "Internal Management System",
-    descriptionAr:
-      "منصة متخصصة للمكاتب والشركات العقارية لتنظيم أعمالهم، عروضهم، وأملاكهم بكفاءة.",
-    descriptionEn:
-      "A dedicated workspace for real estate offices and companies to organize their operations, listings, and properties efficiently.",
-  },
-  {
-    num: "02",
-    titleAr: "الخريطة التفاعلية",
-    titleEn: "Interactive Map",
-    descriptionAr:
-      "أداة بصرية متطورة تتيح للمستخدمين استكشاف المناطق والوصول إلى تقارير دقيقة عن طبيعة كل حي.",
-    descriptionEn:
-      "An advanced visual tool enabling users to explore areas and access accurate reports on the character of every district.",
-  },
-  {
-    num: "03",
-    titleAr: "قسم الخدمات المتكامل",
-    titleEn: "Integrated Services Hub",
-    descriptionAr: "منظومة دعم شاملة تغطي كافة احتياجات العقار.",
-    descriptionEn: "A comprehensive support ecosystem covering every real estate need.",
-  },
-  {
-    num: "04",
-    titleAr: "استقلالية العروض والطلبات",
-    titleEn: "Independent Offers & Requests",
-    descriptionAr:
-      "فصل تام بين القسمين لضمان حوكمة البيانات، وضوح الرؤية، وسهولة الاستخدام.",
-    descriptionEn:
-      "Complete separation between offers and requests to ensure data governance, clarity of vision, and ease of use.",
-  },
-] as const;
-
 const SECTION_HASHES = new Set([
   "portal",
   "platform",
   "service-door",
   "platform-offer",
   "about",
-  "feedback",
   "contact",
 ]);
 
@@ -237,14 +196,10 @@ export default function PortalHome() {
   const [selectedServiceIndex, setSelectedServiceIndex] = useState(0);
   const shouldReduceMotion = useReducedMotion();
 
-  // Feedback form state (wired to opinionApi)
-
   const mainRef = useRef<HTMLElement | null>(null);
   const doorSurroundRef = useRef<HTMLDivElement | null>(null);
   const doorInnerRef = useRef<HTMLDivElement | null>(null);
   const serviceCatsRef = useRef<HTMLDivElement | null>(null);
-  const supportDialogRef = useRef<HTMLDialogElement | null>(null);
-  const lastFocusedBeforeDialogRef = useRef<HTMLElement | null>(null);
   const doorTimersRef = useRef<number[]>([]);
   const servicesDialogRef = useRef<HTMLDialogElement | null>(null);
   const doorTriggerRef = useRef<HTMLElement | null>(null);
@@ -252,6 +207,10 @@ export default function PortalHome() {
   // Preserve direct links to homepage sections.
   useEffect(() => {
     const hashId = window.location.hash.replace(/^#/, "").split("/")[0];
+    if (hashId === "feedback") {
+      window.location.replace("/share-opinion");
+      return;
+    }
     if (SECTION_HASHES.has(hashId)) {
       requestAnimationFrame(() => {
         document.getElementById(hashId)?.scrollIntoView({ behavior: "auto" });
@@ -445,40 +404,6 @@ export default function PortalHome() {
     if (isInsideRoom) dialog?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
   }, [isInsideRoom]);
 
-  // Support dialog controls
-  const openSupportDialog = () => {
-    lastFocusedBeforeDialogRef.current = document.activeElement as HTMLElement | null;
-    const dialog = supportDialogRef.current;
-    if (dialog && !dialog.open) {
-      dialog.showModal();
-      dialog.querySelector<HTMLElement>("button, a")?.focus();
-    }
-  };
-
-  const closeSupportDialog = () => {
-    const dialog = supportDialogRef.current;
-    if (dialog?.open) {
-      dialog.close();
-      if (lastFocusedBeforeDialogRef.current?.isConnected) {
-        lastFocusedBeforeDialogRef.current.focus();
-      }
-    }
-  };
-
-  const handleFeedbackSubmit = async (feedback: HelpfulRatingFeedback) => {
-    await opinionApi.create({
-      name: feedback.name || (isAr ? "زائر المنصة" : "Platform Visitor"),
-      email: feedback.email || undefined,
-      message: [
-        `${isAr ? "تقييم التجربة" : "Experience rating"}: ${feedback.rating}/5`,
-        feedback.reasons.join("، "),
-        feedback.note,
-      ].filter(Boolean).join("\n"),
-    });
-  };
-
-  const primaryEmail = settings.contactEmail || "info@digital-brokerage.com";
-  const supportEmail = "support@digitalbrokerage.sa";
   const accountEntryHref = isAuthenticated ? "/details" : "/login";
 
   return (
@@ -490,31 +415,26 @@ export default function PortalHome() {
         <HomeHeader
           language={isAr ? "ar" : "en"}
           links={[
-            { label: isAr ? "الخدمات" : "Services", href: "/services" },
-            { label: isAr ? "الأقسام" : "Departments", href: "/department-hub" },
-            { label: isAr ? "العروض" : "Offers", href: "/offers" },
-            { label: isAr ? "الطلبات" : "Orders", href: "/orders" },
-            { label: isAr ? "مقدمو الخدمات" : "Providers", href: "/service-providers" },
-            { label: isAr ? "اتصل بنا" : "Contact", href: "#contact" },
+            { label: isAr ? "نبذة عنا" : "About us", href: "#about" },
+            { label: isAr ? "اتصل بنا" : "Contact us", href: "/customerservice/contact" },
+            { label: isAr ? "شاركنا رأيك" : "Share feedback", href: "/share-opinion" },
           ]}
           accountHref={accountEntryHref}
           accountLabel={isAuthenticated ? (isAr ? "مساحتي" : "My workspace") : (isAr ? "دخول المنصة" : "Sign in")}
           onToggleLanguage={toggleLanguage}
-          onSupport={openSupportDialog}
         />
 
       <main id="main" ref={mainRef} className="db-main" tabIndex={-1}>
         <NocheHero language={isAr ? "ar" : "en"} />
 
           <div aria-label={isAr ? "الرئيسية" : "Home"}>
-            <section id="about" className="db-section db-about">
+            <section id="about" tabIndex={-1} className="db-section db-about">
               <span className="db-eyebrow">{isAr ? "من نحن" : "ABOUT US"}</span>
               <div className="db-about-layout">
                 <MarkerText as="h2" className="db-marker-heading" key={`about-${language}`}>
                   {isAr ? <>تقنية تمنحك <Mark>الوضوح والثقة.</Mark></> : <>Technology that brings <Mark>clarity and confidence.</Mark></>}
                 </MarkerText>
                 <div>
-                  <h3>{isAr ? "الوساطة الرقمية السعودية" : "Saudi Digital Brokerage"}</h3>
                   <p>{isAr
                     ? "منصة سعودية لتكنولوجيا العقار تجمع الحلول الرقمية مع متطلبات العمل العقاري في المملكة، لتسهيل الوساطة وإدارة العمليات العقارية."
                     : "A Saudi property technology platform bringing digital tools and local real estate requirements together to support brokerage and property operations."}</p>
@@ -626,31 +546,6 @@ export default function PortalHome() {
                     transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
                   />
                   <div ref={doorInnerRef} className="db-door-inner" aria-hidden={!doorOpen}>
-                    <span className="db-door-inner-title">
-                      {isAr ? (
-                        <>
-                          لكل احتياج
-                          <br />
-                          باب مفتوح.
-                        </>
-                      ) : (
-                        <>
-                          For every need
-                          <br />
-                          an open door.
-                        </>
-                      )}
-                    </span>
-                    <ul className="db-door-inner-list">
-                      {realServices.slice(0, 5).map((service, idx) => (
-                        <li
-                          key={service.id}
-                          className={idx === selectedServiceIndex ? "is-active" : undefined}
-                        >
-                          {service.title}
-                        </li>
-                      ))}
-                    </ul>
                   </div>
 
                   <motion.button
@@ -670,7 +565,7 @@ export default function PortalHome() {
                           : "Open services door and step inside"
                     }
                     animate={
-                      { rotateY: doorOpen ? (isAr ? -108 : 108) : 0 }
+                      { rotateY: doorOpen ? (isAr ? -72 : 72) : 0 }
                     }
                     whileHover={
                       shouldReduceMotion || doorOpen
@@ -687,6 +582,10 @@ export default function PortalHome() {
                   >
                     <span className="db-door-face db-door-front" aria-hidden="true">
                       <span className="db-door-inset db-door-inset-upper" />
+                      <svg className="db-door-carving" viewBox="0 0 160 180" fill="none" aria-hidden="true" focusable="false">
+                        <path d="M80 10 134 76 80 142 26 76Z M80 28 118 76 80 124 42 76Z M80 48 102 76 80 104 58 76Z" />
+                        <path d="m36 148 12 16 12-16m8 0 12 16 12-16m8 0 12 16 12-16M46 30l8 10-8 10-8-10Zm68 0 8 10-8 10-8-10Z" />
+                      </svg>
                       <span className="db-door-inset db-door-inset-lower" />
                       <span className="db-door-crossrail" />
                       <span className="db-door-peephole" />
@@ -1032,139 +931,11 @@ export default function PortalHome() {
               )}
             </AnimatePresence>
 
-            {/* What the Platform Offers (03) */}
-            <section id="platform-offer" className="db-section db-offer">
-              <div className="db-section-heading">
-                <div>
-                  <span className="db-eyebrow">
-                    {isAr ? "03 / ماذا تقدم المنصة" : "03 / WHAT THE PLATFORM OFFERS"}
-                  </span>
-                  <h2>
-                    {isAr ? (
-                      <>
-                        ماذا تقدم
-                        <br />
-                        <em>المنصة.</em>
-                      </>
-                    ) : (
-                      <>
-                        What the
-                        <br />
-                        <em>platform offers.</em>
-                      </>
-                    )}
-                  </h2>
-                </div>
-                <p>
-                  {isAr
-                    ? "منظومة متكاملة تجمع الإدارة الداخلية، والخريطة التفاعلية، والخدمات العقارية، واستقلالية العروض والطلبات."
-                    : "An integrated ecosystem uniting internal management, interactive mapping, real estate services, and independent offers and requests."}
-                </p>
-              </div>
-
-              <PlatformOfferShowcase items={PLATFORM_OFFERS} />
-            </section>
-
-            {/* Real Feedback Form (opinionApi) */}
-            <section id="feedback" className="db-section db-feedback">
-              <div>
-                <span className="db-eyebrow">
-                  {isAr ? "04 / نصغي لك" : "04 / WE LISTEN"}
-                </span>
-                <h2>
-                  {isAr ? (
-                    <>
-                      رأيك يصنع
-                      <br />
-                      <em>الفرق.</em>
-                    </>
-                  ) : (
-                    <>
-                      Your feedback
-                      <br />
-                      makes a <em>difference.</em>
-                    </>
-                  )}
-                </h2>
-                <p>
-                  {isAr
-                    ? "شاركنا ملاحظتك عن التجربة؛ تصل رسالتك مباشرة إلى فريق الوساطة الرقمية."
-                    : "Share your thoughts about the experience directly with the Digital Brokerage team."}
-                </p>
-              </div>
-
-              <HelpfulRating
-                key={language}
-                language={isAr ? "ar" : "en"}
-                question={isAr ? "كيف كانت تجربتك مع المنصة؟" : "How was your platform experience?"}
-                onSubmit={handleFeedbackSubmit}
-                className="db-helpful-rating"
-              />
-            </section>
-
             {/* Homepage Footer */}
             <Footer />
           </div>
       </main>
 
-      {/* Customer Service Dialog */}
-      <dialog
-        ref={supportDialogRef}
-        id="support-dialog"
-        className="db-dialog"
-        onClick={(e) => {
-          if (e.target === supportDialogRef.current) {
-            closeSupportDialog();
-          }
-        }}
-      >
-        <button
-          type="button"
-          className="db-dialog-close db-square"
-          onClick={closeSupportDialog}
-          aria-label={isAr ? "إغلاق" : "Close"}
-        >
-          ×
-        </button>
-        <span className="db-eyebrow">{isAr ? "نحن على تواصل" : "We are here to help"}</span>
-        <h2>{isAr ? "كيف يمكننا مساعدتك؟" : "How can we help?"}</h2>
-        <p>
-          {isAr
-            ? "للتواصل مع فريق الوساطة الرقمية:"
-            : "Reach out to the Digital Brokerage team:"}
-        </p>
-        <a href={`mailto:${primaryEmail}`} dir="ltr">
-          {primaryEmail}
-        </a>
-        {supportEmail !== primaryEmail && (
-          <a href={`mailto:${supportEmail}`} dir="ltr">
-            {supportEmail}
-          </a>
-        )}
-        {settings.contactPhone && (
-          <a href={`tel:${settings.contactPhone}`} dir="ltr">
-            {settings.contactPhone}
-          </a>
-        )}
-        <a
-          href="https://x.com/DB_Aqar"
-          target="_blank"
-          rel="noopener noreferrer"
-          dir="ltr"
-        >
-          @DB_Aqar ↗
-        </a>
-        <div style={{ marginTop: 24 }}>
-          <Link
-            href="/customerservice"
-            className="db-primary"
-            onClick={closeSupportDialog}
-          >
-            <span>{isAr ? "فتح مركز خدمة العملاء" : "Open Customer Service"}</span>
-            <span aria-hidden="true">↖</span>
-          </Link>
-        </div>
-      </dialog>
     </div>
   );
 }

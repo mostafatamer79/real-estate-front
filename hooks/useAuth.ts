@@ -10,7 +10,7 @@ interface AuthData {
   needsProfileCompletion: boolean;
 }
 
-export function useAuth() {
+export function useAuth({ refreshAccess = false } = {}) {
   const [authData, setAuthData] = useState<AuthData>({
     user: null,
     token: null,
@@ -36,21 +36,34 @@ export function useAuth() {
       parsedUser = null;
     }
 
-    // Check if user needs to complete profile
-    const needsCompletion = needsProfileCompletion(parsedUser);
-
-    queueMicrotask(() => {
+    // An administrator can change a role or renew access during an existing session.
+    queueMicrotask(async () => {
+      if (cancelled) return;
+      if (refreshAccess && token && parsedUser) {
+        try {
+          const { default: api } = await import('@/lib/api');
+          const { data } = await api.get<User>('/user/profile', { timeout: 6000 });
+          if (cancelled || localStorage.getItem('token') !== token) return;
+          if (data?.id === parsedUser.id && data.role) {
+            parsedUser = { ...parsedUser, role: data.role, departments: data.departments || [],
+              departmentPermissions: data.departmentPermissions || {}, hasFreeTrial: data.hasFreeTrial };
+            localStorage.setItem('user', JSON.stringify(parsedUser));
+          }
+        } catch {
+          // The server still checks the current role on every protected request.
+        }
+      }
       if (cancelled) return;
       setAuthData({
         user: parsedUser,
         token,
         refreshToken,
         isLoading: false,
-        needsProfileCompletion: needsCompletion,
+        needsProfileCompletion: needsProfileCompletion(parsedUser),
       });
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [refreshAccess]);
 
   const updateUser = (updatedUser: Partial<User>) => {
     const currentUser = authData.user;

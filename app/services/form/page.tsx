@@ -24,11 +24,19 @@ import { resolveServiceForm, coerceServiceFormDef } from "@/lib/service-forms";
 import { ServiceFormDef } from "@/types/service-form";
 import api from "@/lib/api";
 import Link from "next/link";
+import { ScenePicture } from "@/components/services/ScenePicture";
+import { directoryItems } from "@/lib/service-directory";
+import { sceneFor } from "@/components/services/panorama-scenes";
 import { servicePageAccess } from "@/lib/service-page-access";
 import styles from "./service-request.module.css";
 import surface from "../services-redesign.module.css";
 
 function ServiceFormContent() {
+  const params = useSearchParams();
+  return <ServiceRequest key={params.toString()} />;
+}
+
+function ServiceRequest() {
   const router = useRouter();
   const { t, language } = useLanguage();
   const isRtl = language === "ar";
@@ -39,6 +47,8 @@ function ServiceFormContent() {
   const serviceType = searchParams.get("type") || "postPurchase";
   const requestedService = searchParams.get('service');
   const legalCategory = searchParams.get("category");
+  const panorama = searchParams.get("from") === "panorama";
+  const [selection, setSelection] = useState<string | null>(null);
   const customCategory = settings.customCategories.find((category) => category.id === serviceType);
   const config = SERVICE_CATALOG[serviceType as ServiceCategoryId] || (customCategory
     ? {
@@ -153,11 +163,23 @@ function ServiceFormContent() {
   }, [def, serviceType, requestedService, settings.customServices, settings.moduleFlags]);
 
   const legalSubcategory = LEGAL_SUBCATEGORIES.find(category => category.id === legalCategory);
+  const requestedItemName = requestedService || legalSubcategory?.title;
+  const requestedItemStatus = requestedItemName
+    ? getCustomServicesForCategory(settings.customServices, serviceType).find(item => item.name === requestedItemName)?.status
+      || settings.moduleFlags[makeServiceItemFlagKey(serviceType, requestedItemName)] || 'enabled'
+    : undefined;
   const access = servicePageAccess({ section: settings.sectionFlags.services, category: status,
-    subcategory: serviceType === "legal" && legalSubcategory ? settings.moduleFlags[legalSubcategory.formKey] : undefined, admin: isAdmin, preview: isPreview });
-  const invalidSelection = !config || (serviceType === "legal" && (!legalSubcategory || !getServiceNamesForCategory('legal', settings.customServices).includes(legalSubcategory.title)));
+    subcategory: serviceType === "legal" && legalSubcategory ? settings.moduleFlags[legalSubcategory.formKey] : undefined,
+    item: requestedItemStatus, admin: isAdmin, preview: isPreview });
+  const invalidSelection = !config || (serviceType === "legal" && (!legalSubcategory || !getServiceNamesForCategory('legal', settings.customServices).includes(legalSubcategory.title)))
+    || Boolean(requestedService && !getServiceNamesForCategory(serviceType, settings.customServices).includes(requestedService));
 
-  const backHref = serviceType === "legal" ? "/services/legal" : "/services";
+  const item = panorama && !invalidSelection ? directoryItems({ id: serviceType, status }, settings, isRtl, isAdmin)
+    .find(option => option.name === (selection ?? requestedItemName)) : undefined;
+  const scene = item && access === "enabled" ? sceneFor(serviceType, item, isRtl) : undefined;
+  const backHref = panorama
+    ? "/services?" + new URLSearchParams({ type: serviceType, service: item?.name ?? "" })
+    : serviceType === "legal" ? "/services/legal" : "/services?view=cards";
   const Back = isRtl ? ArrowRight : ArrowLeft;
   const back = (
     <Button asChild variant="ghost" className={styles.back}>
@@ -188,7 +210,10 @@ function ServiceFormContent() {
     ? legalServiceCopy[legalSubcategory.id].title : legalTitle;
 
   return (
-    <section className={surface.page} dir={isRtl ? "rtl" : "ltr"}>
+    <section className={surface.page} data-panorama={scene ? "" : undefined} dir={isRtl ? "rtl" : "ltr"}>
+      {scene && <div className={styles.image} aria-hidden="true">
+        <ScenePicture key={scene.src} scene={scene} />
+      </div>}
       <div className={styles.shell}>
         {back}
         {settingsLoading || authLoading ? loading : unavailable ? (
@@ -199,12 +224,13 @@ function ServiceFormContent() {
         ) : (
           <>
             <header className={styles.orientation}>
-              <h1>{formTitle}</h1>
-              {description && <p>{description}</p>}
+              {scene && <span className={styles.category}>{title}</span>}
+              <h1>{scene?.title ?? formTitle}</h1>
+              {!scene && description && <p>{description}</p>}
             </header>
             {serviceType === "legal" ? (
-              <LegalRequestFlow key={legalCategory} initialCategory={legalCategory} requestTitle={formTitle}
-                onBackToSelection={() => router.push("/services/legal")} />
+              <LegalRequestFlow onSuccessRedirect="/wallet?tab=requests" key={legalCategory} initialCategory={legalCategory} requestTitle={formTitle}
+                onBackToSelection={() => router.push(backHref)} />
             ) : defState === "loading" ? loading : defState === "error" ? (
               <div className={styles.state}>
                 <p role="alert">{isRtl ? "تعذر تحميل نموذج هذه الخدمة" : "Could not load this service form"}</p>
@@ -217,7 +243,8 @@ function ServiceFormContent() {
                 </Button>
               </div>
             ) : effectiveDef && (
-              <DynamicServiceForm key={`${serviceType}:${requestedService || ''}`} def={effectiveDef} category={serviceType} requestTitle={formTitle} />
+              <DynamicServiceForm successRedirect="/wallet?tab=requests" key={`${serviceType}:${requestedService || ''}`} def={effectiveDef}
+                category={serviceType} requestTitle={formTitle} onServiceChange={panorama ? setSelection : undefined} />
             )}
           </>
         )}

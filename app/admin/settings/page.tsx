@@ -2067,7 +2067,7 @@ function SiteControlTab({ localSettings, updateSettings, t }: TabProps) {
         { id: 'chat', label: 'المحادثات والرسائل', type: 'module', subcategoryId: 'chat_center' },
         { id: 'users', label: 'إدارة المستخدمين', type: 'module', subcategoryId: 'user_page' },
         { id: 'employees', label: 'إدارة الموظفين', type: 'module', subcategoryId: 'user_page' },
-        { id: 'show_agents_all_departments_access', label: 'دخول الوسطاء لجميع الأقسام', type: 'uiFlag', subcategoryId: 'user_page' },
+        { id: 'show_agents_all_departments_access', label: 'دخول الوسطاء للأقسام العقارية', type: 'uiFlag', subcategoryId: 'user_page' },
         { id: 'enable_global_free_trial', label: 'تفعيل التجربة المجانية (للجميع)', type: 'uiFlag', subcategoryId: 'user_page' },
 
         // --- home_page ---
@@ -2304,8 +2304,6 @@ function SiteControlTab({ localSettings, updateSettings, t }: TabProps) {
             { value: 'properties', label: language === 'ar' ? 'إدارة الأملاك' : 'Property Management' },
             { value: 'offers', label: language === 'ar' ? 'العروض' : 'Offers' },
             { value: 'orders', label: language === 'ar' ? 'الطلبات' : 'Orders' },
-            { value: 'marketing', label: language === 'ar' ? 'التسويق' : 'Marketing' },
-            { value: 'legal', label: language === 'ar' ? 'الإدارة القانونية' : 'Legal Department' },
             { value: 'finance', label: language === 'ar' ? 'الإدارة المالية' : 'Finance Department' },
             { value: 'employees', label: language === 'ar' ? 'إدارة الموظفين' : 'Employee Management' },
         ];

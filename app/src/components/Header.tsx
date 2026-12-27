@@ -1,5 +1,4 @@
 "use client";
-import { requestTrackingHref } from "@/lib/auth-navigation";
 import React, { useEffect, useState } from "react";
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -9,6 +8,7 @@ import { motion } from 'framer-motion';
 import { useLanguage } from "@/context/LanguageContext";
 import { useSettings, resolveSurfaceColor } from "@/context/SettingsContext";
 import NotificationBell from "./NotificationBell";
+import ThemeToggle from "./ThemeToggle";
 import SoonBadge from "./SoonBadge";
 import {
   User,
@@ -247,6 +247,7 @@ export default function Header() {
                 </div>
               )}
 
+             <ThemeToggle className="text-foreground hover:bg-muted dark:text-white" />
              <button
                 onClick={toggleLanguage}
                 className="flex items-center gap-2 text-muted-foreground dark:text-white/70 hover:text-foreground hover:dark:text-white text-sm font-medium uppercase transition-colors"
@@ -278,21 +279,6 @@ export default function Header() {
                         {unreadChatCount}
                       </span>
                     )}
-                  </Link>
-
-                  <Link
-                    href={requestTrackingHref(user)}
-                    aria-label={t('header.myRequests')}
-                    className="text-muted-foreground dark:text-white/70 hover:text-foreground hover:dark:text-white transition-colors relative"
-                    title={t('header.myRequests')}
-                  >
-                    <Image
-                      src="/icons/2.png"
-                      alt=""
-                      width={36}
-                      height={36}
-                      className="h-9 w-9 object-contain brightness-0 dark:invert"
-                    />
                   </Link>
 
                   <div className="h-6 w-px bg-muted dark:bg-card/10 mx-2"></div>
@@ -332,9 +318,9 @@ export default function Header() {
                       </Link>
                       <Link
                         href="/internal"
-                        className="flex items-center gap-2 text-blue-400 hover:text-blue-300 font-medium text-sm transition-colors"
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#246ba3] bg-[#246ba3] px-4 py-2 text-sm font-semibold !text-white transition-colors hover:bg-[#102b46] hover:!text-white"
                       >
-                          <LayoutDashboard className="w-4 h-4" />
+                          <Building2 className="w-4 h-4" aria-hidden="true" />
                           {language === 'ar' ? "الإدارات" : 'Internal'}
                       </Link>
                     </>
@@ -343,7 +329,7 @@ export default function Header() {
                   {user && ((user.departments && user.departments.length > 0) || (user.role === Role.AGENT && settings.uiFlags?.show_agents_all_departments_access)) && user.role !== Role.ADMIN && (
                     <Link
                       href={`/internal`}
-                      className="flex items-center gap-2 text-blue-400 hover:text-blue-300 font-medium text-sm transition-colors"
+                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#246ba3] bg-[#246ba3] px-4 py-2 text-sm font-semibold !text-white transition-colors hover:bg-[#102b46] hover:!text-white"
                     >
                         <LayoutDashboard className="w-4 h-4" />
                         {language === 'ar' ? "الادارات" : 'My Departments'}
@@ -419,6 +405,7 @@ export default function Header() {
                     {language === 'ar' ? 'صفحة العميل' : 'Customer page'}
                   </Link>
 
+                  <ThemeToggle className="text-foreground hover:bg-muted dark:text-white" />
                   <button
                     id="tour-target-mobile-language"
                     type="button"
@@ -429,22 +416,6 @@ export default function Header() {
                     <Languages className="w-5 h-5" />
                     {language === 'ar' ? 'English' : 'العربية'}
                   </button>
-
-                  <Link
-                    href={requestTrackingHref(user)}
-                    aria-label={t('header.myRequests')}
-                    className="flex items-center gap-3 py-3.5 px-3 text-foreground dark:text-white text-base sm:text-lg font-medium rounded-xl hover:bg-muted hover:dark:bg-white/5 transition-all duration-200 active:scale-[0.98]"
-                    onClick={() => setIsMenuOpen(false)}
-                  >
-                    <Image
-                      src="/icons/2.png"
-                      alt=""
-                      width={36}
-                      height={36}
-                      className="h-9 w-9 object-contain brightness-0 dark:invert"
-                    />
-                    {t('header.myRequests')}
-                  </Link>
 
                   {user?.role === Role.ADMIN && (
                     <>
@@ -458,10 +429,10 @@ export default function Header() {
                       </Link>
                       <Link
                         href="/internal"
-                        className="flex items-center gap-3 py-3.5 px-3 text-foreground dark:text-white/80 text-base sm:text-lg font-medium rounded-xl hover:bg-muted hover:dark:bg-white/5 transition-all duration-200 active:scale-[0.98]"
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#246ba3] bg-[#246ba3] px-4 py-2 text-sm font-semibold !text-white transition-colors hover:bg-[#102b46] hover:!text-white"
                         onClick={() => setIsMenuOpen(false)}
                       >
-                          <LayoutDashboard className="w-5 h-5" />
+                          <Building2 className="w-5 h-5" aria-hidden="true" />
                           {language === 'ar' ? "الإدارات" : 'Internal'}
                       </Link>
                     </>
@@ -470,7 +441,7 @@ export default function Header() {
                   {user && ((user.departments && user.departments.length > 0) || (user.role === Role.AGENT && settings.uiFlags?.show_agents_all_departments_access)) && user.role !== Role.ADMIN && (
                     <Link
                       href="/internal"
-                      className="flex items-center gap-3 py-3.5 px-3 text-foreground dark:text-white/80 text-base sm:text-lg font-medium rounded-xl hover:bg-muted hover:dark:bg-white/5 transition-all duration-200 active:scale-[0.98]"
+                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#246ba3] bg-[#246ba3] px-4 py-2 text-sm font-semibold !text-white transition-colors hover:bg-[#102b46] hover:!text-white"
                       onClick={() => setIsMenuOpen(false)}
                     >
                         <LayoutDashboard className="w-5 h-5" />

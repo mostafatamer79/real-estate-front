@@ -13,11 +13,12 @@ import type {
   ProviderRegistrationField,
   ProviderSpecialization,
 } from "@/lib/providers";
+import { licenseDatesError, providerLicenseExpired } from "@/lib/provider-license-dates";
 import { canAccessDepartment } from "@/lib/redesign-department-navigation";
 
 function isDeptServiceCategory(categoryId: string | null | undefined): boolean {
   const id = String(categoryId || "").trim();
-  return id === "legal" || id.startsWith("legal_") || id === "marketing";
+  return id === "legal" || id.startsWith("legal_") || id === "marketing" || id.startsWith("marketing_");
 }
 
 /**
@@ -191,7 +192,7 @@ export function validateOfferNote(note: string): {
 export function resolveEffectiveActivationState(
   profile?: Pick<
     ProviderProfile,
-    "status" | "activationState" | "activationFee" | "activationPaidAt"
+    "status" | "activationState" | "activationFee" | "activationPaidAt" | "onboardingVersion" | "identityVerified"
   > | null,
 ): ProviderActivationState | null {
   if (!profile) return null;
@@ -199,6 +200,7 @@ export function resolveEffectiveActivationState(
   if (profile.status === "rejected") return "rejected";
   if (profile.status === "suspended") return "suspended";
   if (profile.status === "approved") {
+    if (profile.onboardingVersion === 2 && !profile.identityVerified) return "identity_required";
     if (
       typeof profile.activationFee === "number" &&
       profile.activationFee > 0 &&
@@ -258,18 +260,10 @@ export function hasDepartmentProviderAccess(
   department: "marketing" | "legal",
 ): boolean {
   if (!profile) return false;
-  if (profile.destination === department) return true;
-  if (department === "legal" && profile.kind === "notary") return true;
-  const cats = profile.categories || [];
-  if (department === "marketing") {
-    return cats.includes("marketing") || (!profile.destination && (profile.requestedCategories || []).includes("marketing"));
-  }
-  return (
-    cats.some((c) => c === "legal" || c.startsWith("legal_")) ||
-    (!profile.destination &&
-      (profile.requestedCategories || []).some(
-        (c) => c === "legal" || c.startsWith("legal_"),
-      ))
+  if (profile.destination) return profile.destination === department;
+  if (profile.kind === "notary") return department === "legal";
+  return (profile.categories || []).some(category =>
+    category === department || category.startsWith(department + "_")
   );
 }
 
@@ -283,7 +277,7 @@ export function hasGeneralProviderAccess(
     | undefined,
 ): boolean {
   if (!profile) return false;
-  if (profile.destination === "services") return true;
+  if (profile.destination) return profile.destination === "services";
   if (
     Array.isArray(profile.services) &&
     profile.services.some((s) => !isDeptServiceCategory(s.category))
@@ -291,7 +285,6 @@ export function hasGeneralProviderAccess(
     return true;
   }
   if (
-    !profile.destination &&
     profile.kind !== "notary" &&
     Array.isArray(profile.categories) &&
     profile.categories.some((c) => !isDeptServiceCategory(c))
@@ -299,6 +292,19 @@ export function hasGeneralProviderAccess(
     return true;
   }
   return false;
+}
+
+function isActiveProvider(profile?: ProviderProfile | null): profile is ProviderProfile {
+  return !!profile && profile.status === "approved" && !profile.archivedAt &&
+    resolveEffectiveActivationState(profile) === "active" &&
+    !licenseDatesError(profile) && !providerLicenseExpired(profile);
+}
+
+export function canOpenProviderOpportunities(
+  user: { role?: string } | null | undefined,
+  profile?: ProviderProfile | null,
+): boolean {
+  return !!user && (user.role === "admin" || (isActiveProvider(profile) && hasGeneralProviderAccess(profile)));
 }
 
 export interface HubProviderTarget {
@@ -320,22 +326,9 @@ export function resolveHubProviderTargets(
       }
     | null
     | undefined,
-  profile:
-    | Pick<
-        ProviderProfile,
-        | "status"
-        | "activationState"
-        | "activationFee"
-        | "activationPaidAt"
-        | "destination"
-        | "kind"
-        | "categories"
-        | "requestedCategories"
-      >
-    | null
-    | undefined,
+  profile: ProviderProfile | null | undefined,
 ): HubProviderTarget[] {
-  if (!user || !profile) return [];
+  if (!user || !isActiveProvider(profile)) return [];
   const targets: HubProviderTarget[] = [];
 
   if (
@@ -344,7 +337,7 @@ export function resolveHubProviderTargets(
   ) {
     targets.push({
       key: "marketing_providers",
-      labelAr: "مساحة مزودي التسويق",
+      labelAr: "إدارة التسويق",
       labelEn: "Marketing Providers",
       href: "/marketing/providers",
     });
@@ -356,7 +349,7 @@ export function resolveHubProviderTargets(
   ) {
     targets.push({
       key: "legal_providers",
-      labelAr: "مساحة مزودي القانونية",
+      labelAr: "الإدارة القانونية",
       labelEn: "Legal Providers",
       href: "/services/legal/providers",
     });
@@ -415,7 +408,7 @@ export function validateUploadFile(file?: {
   if (!file) {
     return { valid: false, errorKey: "invalid_type" };
   }
-  if (!ALLOWED_UPLOAD_MIME_TYPES.has(file.type)) {
+  if (!ALLOWED_UPLOAD_MIME_TYPES.has(file.type) || file.size <= 0) {
     return { valid: false, errorKey: "invalid_type" };
   }
   if (file.size > MAX_FILE_SIZE_BYTES) {
@@ -493,7 +486,7 @@ export interface TrackingLinksContract {
  */
 export function getTrackingNavigationContract(): TrackingLinksContract {
   return {
-    clientRequestsHref: "/services/my-requests",
+    clientRequestsHref: "/wallet?tab=requests",
     clientRequestsLabelAr: "متابعة طلباتي كعميل",
     clientRequestsLabelEn: "Track Client Requests",
     providerRequestsHref: "/services/provider-requests",

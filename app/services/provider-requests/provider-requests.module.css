@@ -37,7 +37,7 @@
   position: relative;
   width: 100%;
   min-height: 100dvh;
-  background-color: var(--pr-bg) !important;
+  background-color: transparent !important;
   color: var(--pr-ink) !important;
   box-sizing: border-box;
   font-family: inherit;
@@ -998,3 +998,7 @@
 .guide { display: block; }
 .guide summary { min-height: 44px; cursor: pointer; }
 .guide[open] summary { margin-bottom: 1rem; }
+
+.page[data-embedded] { min-height: 0; }
+.page[data-embedded] .container { padding: 0; }
+.page[data-embedded] .ambientGrid { display: none; }

@@ -10,21 +10,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { useLanguage } from '@/context/LanguageContext';
 import {
-  Wallet,
-  ArrowDownCircle,
-  ArrowUpCircle,
   Loader2,
-  CreditCard,
   AlertCircle,
   RefreshCw,
   Eye,
@@ -39,15 +27,8 @@ import { financialApi } from '@/lib/api';
 import { serviceRequestApi } from '@/lib/service-request-api';
 import toast from 'react-hot-toast';
 import PaymentMethodsModal from '@/components/Payment/PaymentMethodsModal';
-import { SaudiRiyalAmount, SaudiRiyalSymbol } from '@/components/ui/saudi-riyal';
-import { geideaEnabled, useGeideaCheckout } from '@/hooks/useGeideaCheckout';
-import { mapWalletInvoice } from '@/lib/wallet-invoice-data';
-import {
-  validateWithdrawal,
-  validateTopupAmount,
-  isConfirmedBalance,
-  formatConfirmedBalance,
-} from '@/lib/redesign-wallet-amount';
+import { SaudiRiyalAmount } from '@/components/ui/saudi-riyal';
+import { canPayInvoice, mapWalletInvoice } from '@/lib/wallet-invoice-data';
 import styles from '../wallet-redesign.module.css';
 
 export interface WalletInvoiceItem extends Partial<Invoice> {
@@ -81,8 +62,6 @@ interface InvoicesSectionProps {
 const InvoicesSection: React.FC<InvoicesSectionProps> = ({
   invoices,
   onRefresh,
-  balance = null,
-  balanceStatus = 'available',
   fetchError = null,
   isLoading = false,
   invoicesStatus = 'idle',
@@ -90,26 +69,17 @@ const InvoicesSection: React.FC<InvoicesSectionProps> = ({
 }) => {
   const { t, language } = useLanguage();
   const isRtl = language === 'ar';
-  const topup = useGeideaCheckout(language);
 
   // Modal and action states
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<(ReturnType<typeof mapWalletInvoice> & { paymentStatus: "paid" | "unpaid" }) | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
 
-  // Balance Action Dialog States
-  const [showAddDialog, setShowAddDialog] = useState(false);
-  const [showWithdrawDialog, setShowWithdrawDialog] = useState(false);
-  const [addAmount, setAddAmount] = useState('');
-  const [withdrawAmount, setWithdrawAmount] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [paymentInvoice, setPaymentInvoice] = useState<WalletInvoiceItem | null>(null);
 
   // Synchronous pending guards & unmounted refs
   const isMountedRef = useRef(true);
-  const withdrawalPendingRef = useRef(false);
-  const topupPendingRef = useRef(false);
   const decisionPendingRef = useRef(false);
 
   useEffect(() => {
@@ -119,8 +89,6 @@ const InvoicesSection: React.FC<InvoicesSectionProps> = ({
     };
   }, []);
 
-  const confirmed = isConfirmedBalance(balance) && balanceStatus === 'available';
-  const isStale = isConfirmedBalance(balance) && balanceStatus === 'stale';
 
   const handleDecision = async (
     id: string,
@@ -140,7 +108,7 @@ const InvoicesSection: React.FC<InvoicesSectionProps> = ({
           : t('legal.decision.successReject') || 'تم رفض الطلب'
       );
 
-      if (decision === 'accepted' && invoiceItem) {
+      if (decision === 'accepted' && invoiceItem && canPayInvoice(invoiceItem)) {
         setPaymentInvoice(invoiceItem);
         setIsPaymentModalOpen(true);
       }
@@ -153,146 +121,6 @@ const InvoicesSection: React.FC<InvoicesSectionProps> = ({
       decisionPendingRef.current = false;
       if (isMountedRef.current) {
         setProcessingId(null);
-      }
-    }
-  };
-
-  const handleAddCredit = async () => {
-    if (isSubmitting || topupPendingRef.current) return;
-
-    const validation = validateTopupAmount(addAmount, 1, 10000);
-    if (!validation.ok) {
-      switch (validation.error) {
-        case 'BELOW_MIN':
-        case 'EXCEEDS_MAX':
-          toast.error(
-            isRtl
-              ? 'أدخل مبلغاً بين 1 و 10,000 ر.س.'
-              : 'Enter an amount between 1 and 10,000 SAR.'
-          );
-          break;
-        case 'SUB_CENT':
-          toast.error(
-            isRtl
-              ? 'المبلغ لا يقبل أجزاء الهللة (منزلتين عشريتين كحد أقصى).'
-              : 'Amount cannot have sub-cent fractions (maximum 2 decimal places).'
-          );
-          break;
-        default:
-          toast.error(
-            isRtl
-              ? 'أدخل مبلغاً صحيحاً بين 1 و 10,000 ر.س بمنزلتين عشريتين كحد أقصى.'
-              : 'Enter a valid amount between 1 and 10,000 SAR with up to two decimal places.'
-          );
-          break;
-      }
-      return;
-    }
-
-    topupPendingRef.current = true;
-    setIsSubmitting(true);
-
-    try {
-      const success = await topup.pay({ walletTopupAmount: validation.amount });
-      if (!isMountedRef.current) return;
-      if (success) {
-        toast.success(isRtl ? 'تم شحن المحفظة بنجاح' : 'Wallet topped up successfully');
-        setShowAddDialog(false);
-        setAddAmount('');
-        onRefresh?.();
-      }
-    } catch (err: unknown) {
-      if (!isMountedRef.current) return;
-      const errorObj = err as { response?: { data?: { message?: string } } };
-      toast.error(
-        errorObj?.response?.data?.message || (isRtl ? 'فشلت عملية الشحن' : 'Top-up failed')
-      );
-    } finally {
-      topupPendingRef.current = false;
-      if (isMountedRef.current) {
-        setIsSubmitting(false);
-      }
-    }
-  };
-
-  const handleWithdrawal = async () => {
-    if (isSubmitting || withdrawalPendingRef.current) return;
-
-    // Strict guard against stale or unconfirmed balance
-    if (!confirmed || balanceStatus !== 'available') {
-      toast.error(
-        isRtl
-          ? 'الرصيد غير مؤكد حالياً؛ تم حظر السحب حتى تحديث البيانات بنجاح.'
-          : 'Balance is currently unconfirmed; withdrawal is blocked until refresh succeeds.'
-      );
-      return;
-    }
-
-    const validation = validateWithdrawal(withdrawAmount, balance, confirmed);
-    if (!validation.ok) {
-      switch (validation.error) {
-        case 'BALANCE_UNAVAILABLE':
-          toast.error(
-            isRtl
-              ? 'الرصيد غير متوفر حالياً لإجراء السحب.'
-              : 'Balance is currently unavailable for withdrawal.'
-          );
-          break;
-        case 'ZERO_OR_NEGATIVE':
-          toast.error(
-            isRtl
-              ? 'يرجى إدخال مبلغ سحب موجب أكبر من الصفر.'
-              : 'Please enter a positive withdrawal amount greater than zero.'
-          );
-          break;
-        case 'SUB_CENT':
-          toast.error(
-            isRtl
-              ? 'المبلغ لا يقبل أجزاء الهللة (منزلتين عشريتين كحد أقصى).'
-              : 'Amount cannot have sub-cent fractions (maximum 2 decimal places).'
-          );
-          break;
-        case 'EXCEEDS_BALANCE':
-          toast.error(
-            isRtl
-              ? 'المبلغ المطلوب يتجاوز الرصيد المؤكد المتاح.'
-              : 'Requested amount exceeds confirmed available balance.'
-          );
-          break;
-        case 'INVALID_FORMAT':
-        default:
-          toast.error(
-            isRtl
-              ? 'يرجى إدخال مبلغ صحيح (مثال: 150.50).'
-              : 'Please enter a valid numeric amount (e.g. 150.50).'
-          );
-          break;
-      }
-      return;
-    }
-
-    withdrawalPendingRef.current = true;
-    setIsSubmitting(true);
-
-    try {
-      await apiClient.post('/financial/withdraw', { amount: validation.amount });
-      if (!isMountedRef.current) return;
-      toast.success(isRtl ? 'تم تقديم طلب السحب بنجاح.' : 'Withdrawal request submitted successfully.');
-      setShowWithdrawDialog(false);
-      setWithdrawAmount(''); // Cleared only on authoritative server success
-      if (onRefresh) onRefresh();
-    } catch (err: unknown) {
-      if (!isMountedRef.current) return;
-      // Retain user input on failure
-      const errorObj = err as { response?: { data?: { message?: string } } };
-      toast.error(
-        errorObj?.response?.data?.message ||
-        (isRtl ? 'فشل طلب السحب، يرجى المحاولة لاحقاً.' : 'Withdrawal request failed. Please try again.')
-      );
-    } finally {
-      withdrawalPendingRef.current = false;
-      if (isMountedRef.current) {
-        setIsSubmitting(false);
       }
     }
   };
@@ -456,7 +284,7 @@ const InvoicesSection: React.FC<InvoicesSectionProps> = ({
             )}
           </div>
         ) : (
-          !isPaid && (
+          !isPaid && canPayInvoice(invoiceItem) && (
             <Button
               size="sm"
               className="h-9 px-3.5 bg-slate-900 hover:bg-slate-800 dark:bg-slate-400 dark:hover:bg-slate-300 dark:text-slate-950 text-white font-black rounded-lg"
@@ -495,91 +323,6 @@ const InvoicesSection: React.FC<InvoicesSectionProps> = ({
           )}
         </div>
       )}
-
-      {/* Financial Balance Hero Card */}
-      <section aria-labelledby="wallet-balance-heading" className={styles.balanceHero}>
-        <svg className={styles.ledgerGraphic} viewBox="0 0 220 150" fill="none" aria-hidden="true" focusable="false">
-          <rect className={styles.graphicFrame} x="44" y="20" width="132" height="110" rx="12" />
-          <path className={styles.graphicRule} d="M64 48H156M64 69H120M64 90H105M64 111H94" />
-          <path className={styles.graphicTransfer} d="M132 91H194M182 79L194 91L182 103M194 118H132M144 106L132 118L144 130" />
-        </svg>
-        <div className={styles.balanceLayout}>
-          <div className={styles.balanceDetails}>
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-slate-200/70 dark:bg-white/10 text-slate-800 dark:text-white">
-                <Wallet className="w-5 h-5" />
-              </div>
-              <span id="wallet-balance-heading" className="text-slate-600 dark:text-slate-400 font-bold text-sm">
-                {t('wallet.balance.label') || 'الرصيد الفعلي للمحفظة'}
-              </span>
-
-              {/* Status Indicator */}
-              {confirmed ? (
-                <span className={`${styles.balanceStatusBadge} ${styles.balanceStatusActive}`}>
-                  <span className="w-2 h-2 rounded-full bg-slate-600 dark:bg-slate-400" />
-                  {isRtl ? 'رصيد مؤكد' : 'Confirmed'}
-                </span>
-              ) : isStale ? (
-                <span className={`${styles.balanceStatusBadge} ${styles.balanceStatusStale}`}>
-                  <AlertCircle className="w-3 h-3 text-slate-600 dark:text-slate-400" />
-                  {isRtl ? 'رصيد قديم / غير مؤكد' : 'Stale / Unconfirmed'}
-                </span>
-              ) : (
-                <span className={`${styles.balanceStatusBadge} ${styles.balanceStatusUnavailable}`}>
-                  <AlertCircle className="w-3 h-3 text-slate-600 dark:text-slate-400" />
-                  {isRtl ? 'غير متوفر مؤقتاً' : 'Unavailable'}
-                </span>
-              )}
-            </div>
-
-            {/* Balance Typography */}
-            <div className="flex items-baseline gap-3">
-              <h2 dir="ltr" className={styles.balanceAmountTypography}>
-                {confirmed || isStale ? formatConfirmedBalance(balance, 'en-US') : '—'}
-              </h2>
-              <SaudiRiyalSymbol className="text-slate-700 dark:text-slate-300" iconClassName="h-5 w-5" />
-            </div>
-
-            {isStale && (
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-400">
-                {isRtl
-                  ? 'تعذر تحديث الرصيد مؤخراً. تم حظر طلبات السحب لحين تأكيد الرصيد من الخادم.'
-                  : 'Balance refresh failed. Withdrawals are blocked until confirmed by server.'}
-              </p>
-            )}
-            {!confirmed && !isStale && !isLoading && (
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-400">
-                {isRtl
-                  ? 'تعذر تأكيد الرصيد من الخادم؛ تم تعطيل عمليات السحب لحماية حسابك.'
-                  : 'Balance unconfirmed by server. Withdrawal is temporarily disabled.'}
-              </p>
-            )}
-          </div>
-
-          {/* Quick Actions (44px min controls) */}
-          <div className={styles.balanceActions}>
-            <button
-              type="button"
-              onClick={() => setShowAddDialog(true)}
-              className={styles.actionBtnPrimary}
-            >
-              <ArrowDownCircle className="w-4 h-4" />
-              <span>{t('wallet.balance.add') || 'شحن الرصيد'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowWithdrawDialog(true)}
-              disabled={!confirmed || (typeof balance === 'number' && balance <= 0)}
-              aria-disabled={!confirmed || (typeof balance === 'number' && balance <= 0)}
-              className={styles.actionBtnSecondary}
-            >
-              <ArrowUpCircle className="w-4 h-4" />
-              <span>{t('wallet.balance.withdraw') || 'طلب سحب'}</span>
-            </button>
-          </div>
-        </div>
-      </section>
 
       {/* Open Financial Ledger Section */}
       <section aria-labelledby="invoices-ledger-heading" className={styles.ledgerContainer}>
@@ -751,161 +494,12 @@ const InvoicesSection: React.FC<InvoicesSectionProps> = ({
         onClose={() => setShowInvoiceModal(false)}
         serviceRequest={selectedInvoice}
         onDecision={handleDecision}
-        onPay={(inv) => {
-          setPaymentInvoice(inv as WalletInvoiceItem);
+        onPay={selectedInvoice && canPayInvoice(selectedInvoice) ? () => {
+          setPaymentInvoice(selectedInvoice);
           setIsPaymentModalOpen(true);
-        }}
+        } : undefined}
         isPendingDecision={selectedInvoice?.isPendingDecision as boolean | undefined}
       />
-
-      {/* Add Balance / Top-Up Dialog */}
-      <Dialog
-        modal={!topup.processing}
-        open={showAddDialog}
-        onOpenChange={(open) => {
-          if (!topup.processing) setShowAddDialog(open);
-        }}
-      >
-        <DialogContent
-          className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto rounded-2xl p-5 sm:p-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10"
-          dir={isRtl ? 'rtl' : 'ltr'}
-        >
-          <DialogHeader className="mb-4">
-            <DialogTitle className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
-              {t('wallet.balance.addTitle') || 'إضافة رصيد للمحفظة'}
-            </DialogTitle>
-          </DialogHeader>
-
-          <div className="space-y-5">
-            <div>
-              <label htmlFor="topup-amount-input" className="text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5 block">
-                {t('wallet.balance.enterAmount') || 'أدخل المبلغ (بين 1 و 10,000 ر.س)'}
-              </label>
-              <div className="relative">
-                <Input
-                  id="topup-amount-input"
-                  type="text"
-                  inputMode="decimal"
-                  disabled={topup.processing || topup.pending || isSubmitting}
-                  value={addAmount}
-                  onChange={(e) => setAddAmount(e.target.value)}
-                  className="h-14 text-xl font-black rounded-xl border-2 focus-visible:ring-2 pl-12 text-slate-900 dark:text-white"
-                  placeholder="0.00"
-                />
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">
-                  <SaudiRiyalSymbol iconClassName="h-4 w-4" />
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-3 pt-3 border-t border-slate-200 dark:border-white/10">
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                {t('wallet.balance.paymentMethod') || 'طريقة الدفع المتاحة'}
-              </p>
-              <div className="p-3.5 rounded-xl border-2 border-slate-600/40 dark:border-slate-400/40 bg-slate-500/5 flex items-center gap-3">
-                <CreditCard className="w-5 h-5 text-slate-700 dark:text-slate-400" />
-                <span className="font-extrabold text-sm text-slate-900 dark:text-white">
-                  {isRtl ? 'بطاقة مدى / ائتمانية' : 'Mada / Credit Card'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <DialogFooter className="mt-6 flex-col sm:flex-row gap-2.5">
-            <Button
-              onClick={handleAddCredit}
-              disabled={!geideaEnabled || !addAmount || isSubmitting}
-              className="w-full min-h-[48px] rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-400 dark:hover:bg-slate-300 text-white dark:text-slate-950 font-black text-base"
-            >
-              {isSubmitting ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : topup.pending ? (
-                isRtl ? 'التحقق من حالة الدفع' : 'Checking payment status'
-              ) : (
-                t('wallet.balance.confirm') || 'تأكيد عملية الشحن'
-              )}
-            </Button>
-            {topup.error && (
-              <p role="alert" className="text-xs text-rose-600 font-bold mt-1 text-center">
-                {topup.error}
-              </p>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Withdraw Balance Dialog */}
-      <Dialog open={showWithdrawDialog} onOpenChange={setShowWithdrawDialog}>
-        <DialogContent
-          className="w-[95vw] sm:max-w-md max-h-[90vh] overflow-y-auto rounded-2xl p-5 sm:p-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10"
-          dir={isRtl ? 'rtl' : 'ltr'}
-        >
-          <DialogHeader className="mb-4">
-            <DialogTitle className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
-              {t('wallet.balance.withdrawTitle') || 'طلب سحب رصيد'}
-            </DialogTitle>
-          </DialogHeader>
-
-          <div className="space-y-5">
-            <div className="p-4 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10">
-              <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">
-                {t('wallet.balance.availableForWithdraw') || 'الرصيد المؤكد المتاح للسحب'}
-              </p>
-              <div className="flex items-baseline gap-2">
-                <h3 className="text-2xl font-black text-slate-900 dark:text-white">
-                  {confirmed ? formatConfirmedBalance(balance, isRtl ? 'ar-SA' : 'en-US') : '—'}
-                </h3>
-                <SaudiRiyalSymbol className="text-slate-600 dark:text-slate-400" iconClassName="h-4 w-4" />
-              </div>
-              {isStale && (
-                <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mt-2">
-                  {isRtl
-                    ? 'الرصيد غير مؤكد حالياً؛ تم تعطيل السحب حتى يتم التحديث بنجاح.'
-                    : 'Balance is unconfirmed; withdrawal is disabled until refresh succeeds.'}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="withdraw-amount-input" className="text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5 block">
-                {t('wallet.balance.withdrawAmount') || 'المبلغ المراد سحبه'}
-              </label>
-              <div className="relative">
-                <Input
-                  id="withdraw-amount-input"
-                  type="text"
-                  inputMode="decimal"
-                  disabled={isSubmitting || !confirmed}
-                  value={withdrawAmount}
-                  onChange={(e) => setWithdrawAmount(e.target.value)}
-                  className="h-14 text-xl font-black rounded-xl border-2 focus-visible:ring-2 pl-12 text-slate-900 dark:text-white"
-                  placeholder="0.00"
-                />
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">
-                  <SaudiRiyalSymbol iconClassName="h-4 w-4" />
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 mt-2 font-medium">
-                {isRtl ? '* تخضع عملية التحويل للتحقق البنكي وتستغرق 24-48 ساعة عمل.' : '* Subject to bank verification and takes 24-48 business hours.'}
-              </p>
-            </div>
-          </div>
-
-          <DialogFooter className="mt-6 flex-col sm:flex-row gap-2.5">
-            <Button
-              onClick={handleWithdrawal}
-              disabled={!withdrawAmount || isSubmitting || !confirmed}
-              className="w-full min-h-[48px] rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-400 dark:hover:bg-slate-300 text-white dark:text-slate-950 font-black text-base"
-            >
-              {isSubmitting ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                t('wallet.balance.confirmWithdraw') || 'تأكيد طلب السحب'
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Payment Methods Modal for invoice checkout */}
       <PaymentMethodsModal

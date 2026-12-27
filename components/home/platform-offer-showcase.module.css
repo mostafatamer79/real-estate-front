@@ -40,6 +40,8 @@
   transition: opacity 550ms ease, transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.mobileSummary { display: none; }
+
 .visible { opacity: 1; transform: scale(1); }
 .steps { min-width: 0; position: relative; }
 
@@ -110,8 +112,22 @@
 @keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 @media (max-width: 800px) {
-  .showcase { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-  .step { padding-block: 20px; }
+  .showcase { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .preview { aspect-ratio: 4 / 3; width: min(100%, 440px); max-height: 34svh; margin-inline: auto; border-radius: 16px; }
+  .steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; order: -1; }
+  .step, .active, .active:last-child { padding: 10px; border: 1px solid var(--showcase-line); border-radius: 12px; }
+  .active { background: color-mix(in srgb, var(--showcase-ink) 8%, transparent); border-color: var(--sage); }
+  .heading .trigger { align-items: flex-start; }
+  .description { display: none; }
+  .progressTrack { inset-inline: 10px; bottom: 0; height: 2px; }
+  .mobileSummary { display: block; margin: 0; color: var(--showcase-muted); font-size: 14px; line-height: 1.8; text-align: start; direction: inherit; min-height: 5.4em; }
+  .preview { order: 0; }
+  .mobileSummary { order: 1; }
+  .steps[dir="rtl"] ~ .mobileSummary { direction: rtl; }
+  .heading .trigger { gap: 12px; min-height: 44px; font-size: 16px; line-height: 1.6; }
+  .number { flex-basis: 32px; height: 32px; font-size: 14px; }
+  .description p { padding: 4px 0 10px; padding-inline-start: 44px; font-size: 14px; line-height: 1.7; }
+  .progress { animation-duration: 6s; }
 }
 
 @media (prefers-reduced-motion: reduce) {

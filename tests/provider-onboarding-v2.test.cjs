@@ -291,3 +291,46 @@ test("Arabic grant labels resolve canonical category IDs without exposing intern
   assert.equal(getBilingualCategoryLabel("construction", "construction", true), "خدمات البناء والمقاولات");
   assert.equal(getBilingualCategoryLabel("construction", "قسم مخصص", true), "قسم مخصص");
 });
+
+test("only active providers see their approved workspace, and admins retain oversight", () => {
+  const { canOpenProviderOpportunities } = loadTsModule("../lib/redesign-chat02-provider-helpers.ts");
+  const agent = { role: "agent", departments: ["marketing", "legal"] };
+  const general = { status: "approved", destination: "services", kind: "general" };
+  assert.equal(canOpenProviderOpportunities(agent, null), false);
+  assert.equal(canOpenProviderOpportunities(agent, general), true);
+  assert.equal(canOpenProviderOpportunities({role: "admin"}, null), true);
+  for (const destination of ["marketing", "legal"]) {
+    const specialist = { ...general, destination };
+    assert.equal(canOpenProviderOpportunities(agent, specialist), false);
+    assert.deepEqual(resolveHubProviderTargets(agent, specialist).map(t => t.key), [destination + "_providers"]);
+    for (const invalid of [{status:"pending"}, {status:"suspended"}, {activationState:"payment_required"}, {archivedAt:"2026-01-01"}, {licenseExpiryDate:"2020-01-01"}]) {
+      assert.deepEqual(resolveHubProviderTargets(agent, {...specialist, ...invalid}), []);
+      assert.equal(canOpenProviderOpportunities(agent, {...general, ...invalid}), false);
+    }
+  }
+});
+
+test("the provider destination overrides mismatched legacy categories and services", () => {
+  const { canOpenProviderOpportunities } = loadTsModule("../lib/redesign-chat02-provider-helpers.ts");
+  const user = { role: "user" };
+  const profile = { status: "approved", kind: "general", categories: ["legal", "marketing"], services: [{category: "construction"}] };
+  assert.deepEqual(resolveHubProviderTargets(user, {...profile, destination: "services"}), []);
+  assert.equal(canOpenProviderOpportunities(user, {...profile, destination: "marketing"}), false);
+});
+
+test("unapproved requested categories cannot add a separate provider workspace", () => {
+  const profile = {status:"approved", kind:"general", categories:["legal"], requestedCategories:["marketing"]};
+  assert.deepEqual(resolveHubProviderTargets({role:"owner"}, profile).map(t=>t.key), ["legal_providers"]);
+});
+
+test("unverified v2 providers without a projected activation state cannot access workspaces", () => {
+  const user = {role: "viewer"};
+  const profile = { status:"approved", onboardingVersion:2, identityVerified:false, destination:"legal" };
+  assert.deepEqual(resolveHubProviderTargets(user, profile), []);
+  assert.equal(resolveEffectiveActivationState(profile), "identity_required");
+});
+
+test("empty license files are rejected before upload", () => {
+  const {validateUploadFile} = loadTsModule("../lib/redesign-chat02-provider-helpers.ts");
+  assert.equal(validateUploadFile({type:"application/pdf", size:0}).valid,false);
+});

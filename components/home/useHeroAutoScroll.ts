@@ -64,8 +64,11 @@ export function useHeroAutoScroll(trackRef: RefObject<HTMLElement | null>, ready
   useEffect(() => {
     const onInput = (event: Event) => {
       if (event.target instanceof Element && event.target.closest("[data-auto-scroll-control]")) return;
-      if (event instanceof KeyboardEvent && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Tab", "Escape"].includes(event.key)) return;
+      if (event instanceof KeyboardEvent && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", "Enter", " ", "Tab", "Escape"].includes(event.key)) return;
       stop();
+    };
+    const onAboutClick = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest('a[href="#about"], a[href="/#about"]')) stop();
     };
     const onVisibility = () => { if (document.hidden) stop(); };
     const onMotionChange = (event: MediaQueryListEvent) => { if (event.matches) stop(); };
@@ -74,6 +77,7 @@ export function useHeroAutoScroll(trackRef: RefObject<HTMLElement | null>, ready
     window.addEventListener("touchstart", onInput, { passive: true });
     window.addEventListener("pointerdown", onInput, { passive: true });
     window.addEventListener("keydown", onInput);
+    window.addEventListener("click", onAboutClick, true);
     document.addEventListener("visibilitychange", onVisibility);
     reducedMotion.addEventListener("change", onMotionChange);
     return () => {
@@ -83,6 +87,7 @@ export function useHeroAutoScroll(trackRef: RefObject<HTMLElement | null>, ready
       window.removeEventListener("touchstart", onInput);
       window.removeEventListener("pointerdown", onInput);
       window.removeEventListener("keydown", onInput);
+      window.removeEventListener("click", onAboutClick, true);
       document.removeEventListener("visibilitychange", onVisibility);
       reducedMotion.removeEventListener("change", onMotionChange);
     };

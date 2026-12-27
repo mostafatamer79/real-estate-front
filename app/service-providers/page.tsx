@@ -145,7 +145,7 @@ export default function ProviderPage() {
   const [offerNote, setOfferNote] = useState("");
 
   const activationState = resolveEffectiveActivationState(profile);
-  const isEffectivelyActive = activationState === "active";
+  const isEffectivelyActive = activationState === "active" && profile?.status === "approved" && !profile.archivedAt;
   const showGeneralOpportunities =
     isEffectivelyActive && hasGeneralProviderAccess(profile);
   const licenseBlocked =
@@ -298,8 +298,12 @@ export default function ProviderPage() {
   }, []);
 
   useEffect(() => {
-    const queryInvite =
-      new URLSearchParams(window.location.search).get("invite")?.trim() || "";
+    const query = new URLSearchParams(window.location.search);
+    const requested = query.get("destination");
+    if (requested === "marketing" || requested === "legal" || requested === "services") {
+      setDestination(requested);
+    }
+    const queryInvite = query.get("invite")?.trim() || "";
     if (queryInvite) {
       try {
         sessionStorage.setItem(INVITE_STORAGE_KEY, queryInvite);
@@ -307,6 +311,10 @@ export default function ProviderPage() {
         // Storage may be unavailable; keep in state.
       }
       setInviteToken(queryInvite);
+      return;
+    }
+    if (requested) {
+      try { sessionStorage.removeItem(INVITE_STORAGE_KEY); } catch { /* Storage may be unavailable. */ }
       return;
     }
     try {
@@ -331,17 +339,15 @@ export default function ProviderPage() {
           }
         })();
       try {
-        sessionStorage.setItem("providerRegistrationReturn", "1");
         if (currentInvite) {
           sessionStorage.setItem(INVITE_STORAGE_KEY, currentInvite);
         }
       } catch {
         // Ignore storage errors.
       }
-      const returnPath = currentInvite
-        ? `/service-providers?invite=${encodeURIComponent(currentInvite)}`
-        : "/service-providers";
-      router.replace(loginHref(returnPath));
+      const query = new URLSearchParams(window.location.search);
+      if (currentInvite) query.set("invite", currentInvite);
+      router.replace(loginHref("/service-providers" + (query.size ? "?" + query : "")));
     } else if (isAuthenticated) {
       void load();
     }
@@ -481,6 +487,7 @@ export default function ProviderPage() {
     event.preventDefault();
     if (busy || submittingApply) return;
 
+    if (!profile && (inviteState === "checking" || inviteState === "idle")) return;
     if (!profile && inviteState === "invalid") {
       setError(
         ar
@@ -490,6 +497,10 @@ export default function ProviderPage() {
       return;
     }
 
+    if (!city.trim() || !deliveryModes.length) {
+      setError(ar ? "أدخل المدينة واختر طريقة تقديم الخدمة." : "Enter a city and select a delivery mode.");
+      return;
+    }
     if (destination === "services" && requestedServices.length === 0) {
       setError(
         ar
@@ -544,9 +555,8 @@ export default function ProviderPage() {
         destination,
         kind: effectiveKind,
         registrationAnswers,
-        specializationId:
-          destination === "services" ? specializationId || undefined : undefined,
-        city,
+        specializationId: specializationId || undefined,
+        city: city.trim(),
         requestedCategories: derivedCategories,
         requestedServices: cleanServices,
         deliveryModes,
@@ -778,23 +788,23 @@ export default function ProviderPage() {
   })();
 
   const hasMarketingDept =
-    isEffectivelyActive && hasDepartmentProviderAccess(profile, "marketing");
+    isEffectivelyActive && !licenseBlocked && hasDepartmentProviderAccess(profile, "marketing");
   const hasLegalDept =
-    isEffectivelyActive && hasDepartmentProviderAccess(profile, "legal");
+    isEffectivelyActive && !licenseBlocked && hasDepartmentProviderAccess(profile, "legal");
 
   return (
     <main className={styles.pageContainer} dir={ar ? "rtl" : "ltr"}>
       <div className={styles.innerWrap}>
         {/* Top Navigation Bar */}
         <header className={styles.topNav}>
-          <Link href="/department-hub" className={styles.backBtn}>
+          <Link href="/details" className={styles.backBtn}>
             {ar ? (
               <ArrowRight className="size-4" />
             ) : (
               <ArrowLeft className="size-4" />
             )}
             <span>
-              {ar ? "العودة إلى مركز الإدارات" : "Back to Department Hub"}
+              {ar ? "العودة إلى صفحة العميل" : "Back to customer page"}
             </span>
           </Link>
           {refreshing && (
@@ -1344,7 +1354,7 @@ export default function ProviderPage() {
                     <select
                       className={styles.fieldSelect}
                       value={destination}
-                      disabled={!!profile}
+                      disabled={!!profile || inviteState !== "public"}
                       onChange={(e) => {
                         const nextDest = e.target.value as ProviderDestination;
                         markDirty("destination");
@@ -1353,11 +1363,11 @@ export default function ProviderPage() {
                           markDirty("kind");
                           setKind("general");
                         }
+                        markDirty("specializationId");
+                        setSpecializationId("");
                         if (nextDest !== "services") {
                           markDirty("requestedServices");
                           setRequestedServices([]);
-                          markDirty("specializationId");
-                          setSpecializationId("");
                         }
                       }}
                     >
@@ -1398,8 +1408,7 @@ export default function ProviderPage() {
                     </label>
                   )}
 
-                  {destination === "services" &&
-                    (specializations.some((item) => item.enabled) ||
+                  {(specializations.some((item) => matchesSpecialization(item, selectedCategoriesForFields)) ||
                       !!profile?.specializationId) && (
                       <label className={styles.fieldLabel}>
                         <span className={styles.fieldLabelSpan}>
@@ -1806,8 +1815,7 @@ export default function ProviderPage() {
                     busy ||
                     submittingApply ||
                     (!profile &&
-                      (inviteState === "checking" ||
-                        inviteState === "invalid")) ||
+                      inviteState !== "public" && inviteState !== "valid") ||
                     (destination === "services" && !requestedServices.length) ||
                     !deliveryModes.length ||
                     (destination === "legal" &&

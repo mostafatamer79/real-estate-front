@@ -1,4 +1,10 @@
 "use client";
+import { useProviderProfile } from "@/hooks/useProviderProfile";
+import { canOpenProviderOpportunities, resolveHubProviderTargets } from "@/lib/redesign-chat02-provider-helpers";
+import { providerDepartment, requestTrackingHref } from "@/lib/auth-navigation";
+import Link from 'next/link';
+import { DepartmentHeader } from "@/components/internal/department-header";
+import EmptyState from "@/components/kokonutui/empty-state";
 import MobileAppHeader from '@/app/src/components/MobileAppHeader';
 
 
@@ -66,11 +72,11 @@ import {
   CreditCard,
   SaudiRiyalIcon,
   Menu,
+  Wrench,
 } from "lucide-react";
 import {
   offersApi,
   ordersApi,
-  usersApi,
   propertiesApi,
   financialApi,
   bookingsApi,
@@ -79,6 +85,7 @@ import {
 } from "@/lib/api";
 import { chatApi } from "@/lib/chat";
 import dynamic from 'next/dynamic';
+const ProviderOpportunities = dynamic(() => import('@/components/providers/ProviderOpportunities'));
 const Map = dynamic(() => import('@/app/src/components/Map'), { 
   ssr: false,
   loading: () => <div className="h-[400px] w-full bg-muted animate-pulse rounded-xl flex items-center justify-center text-muted-foreground dark:text-gray-400">Loading Map...</div>
@@ -90,6 +97,7 @@ import TenantDetailsModal from "@/components/modals/tenant-details-modal";
 import OfferDetailsModal from "@/components/modals/offer-details-modal";
 import OfferAppointmentsModal from "@/components/modals/offer-appointments-modal";
 import { CreateOrderDto, Offer, Order, Property, TenantProfile, Lease, Payment, MaintenanceRequest, Booking } from "@/types/api";
+import { canPublishOffer, offerDescriptionFields } from "@/lib/offer-editor";
 import { useOffers } from "@/hooks/useOffers";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
@@ -132,7 +140,8 @@ import { ContractForm, DocumentationForm, LegalDisputeForm, OtherServicesForm } 
 import { PropertyPortfolio } from "@/components/properties/PropertyPortfolio";
 import { AddPropertyWizard } from "@/components/modals/AddPropertyWizard";
 import {
-  canAccessDepartment,
+  canOpenWorkspace,
+  isPropertyAccount,
   isSupportedWorkspaceSection,
   formatSummaryStat,
 } from "@/lib/redesign-department-navigation";
@@ -145,6 +154,7 @@ interface SidebarItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   image?: string;
+  href?: string;
 }
 
 
@@ -454,7 +464,7 @@ function BuildingManagementContent({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { user, token } = useAuth();
+  const { user, token } = useAuth({ refreshAccess: true });
   const { t, language } = useLanguage();
   const { settings } = useSettings();
 
@@ -468,6 +478,8 @@ function BuildingManagementContent({
   } | null>(null);
 
   const isAdmin = user?.role === Role.ADMIN;
+  const { profile: providerProfile } = useProviderProfile(isAdmin ? undefined : user?.id);
+
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   // Fetch subscription status on mount
@@ -575,40 +587,40 @@ function BuildingManagementContent({
   ];
 
   // ─── Subscription-aware sidebar filter ──────────────────────────────────
-  // Non-admin users with an inactive subscription only see "offers" (the first
-  // section) until they renew. Admins always see everything.
   const bypassSubscription = settings.uiFlags?.enable_global_free_trial || subStatus?.hasFreeTrial || isAdmin || (user?.role === Role.AGENT && settings.uiFlags?.show_agents_all_departments_access);
   const subscriptionActive = bypassSubscription || !subStatus || subStatus.active;
 
-  const canAccessSection = (sectionId: string) => {
-    if (isAdmin) return true;
-    if (!user) return false;
-    
-    const canonical = sectionId === 'financial' ? 'finance' : sectionId === 'users' ? 'employees' : sectionId;
-    
-    // Agent bypass check
-    if (user.role === Role.AGENT && settings.uiFlags?.show_agents_all_departments_access) {
-      const allowedDeptsStr = settings.textOverrides?.agents_accessible_departments;
-      if (allowedDeptsStr) {
-        const allowedDepts = allowedDeptsStr.split(',').map((d: string) => d.trim()).filter(Boolean);
-        if (allowedDepts.includes(canonical)) {
-          return true;
-        }
-        return false;
-      }
-      return true;
-    }
-    
-    if (sectionId === "offers" || sectionId === "orders" || sectionId === "properties") {
-      return canAccessDepartment(user, "properties");
-    }
-    return canAccessDepartment(user, canonical);
-  };
+  const agentAllowList = settings.uiFlags?.show_agents_all_departments_access
+    ? settings.textOverrides?.agents_accessible_departments : undefined;
+  const canPostOffer = subscriptionActive && canPublishOffer(user, agentAllowList) &&
+    (isAdmin || !["disabled", "soon"].includes(settings.moduleFlags.offers));
+  const sidebarItems = allSidebarItems.filter(({ id }) => {
+    const dept = id === "financial" ? "finance" : id === "users" ? "employees" : id;
+    if (!subscriptionActive && id !== "offers" && id !== "users") return false;
+    if (!isAdmin && ["disabled", "soon"].includes(settings.moduleFlags[dept])) return false;
+    return canOpenWorkspace(user, dept, agentAllowList);
+  });
 
-  const sidebarItems: SidebarItem[] = (subscriptionActive
-    ? allSidebarItems
-    : allSidebarItems.filter(item => item.id === 'offers'))
-    .filter(item => canAccessSection(item.id));
+  for (const target of resolveHubProviderTargets(user, providerProfile)) {
+    const department = target.key === "marketing_providers" ? "marketing" : "legal";
+    if (["disabled", "soon"].includes(settings.moduleFlags[department])) continue;
+    sidebarItems.push({
+      id: target.key,
+      icon: department === "marketing" ? Megaphone : Scale,
+      label: language === "ar" ? target.labelAr : target.labelEn,
+      href: target.href,
+    });
+  }
+
+  const showProviderOpportunities = settings.moduleFlags.services !== 'disabled' &&
+    canOpenProviderOpportunities(user, providerProfile);
+  if (showProviderOpportunities) {
+    sidebarItems.push({
+      id: "provider-opportunities",
+      icon: Wrench,
+      label: language === "ar" ? providerDepartment.labelAr : providerDepartment.labelEn,
+    });
+  }
 
   const canMutateFinancials = canUserMutateFinancials(user);
 
@@ -619,9 +631,17 @@ function BuildingManagementContent({
   };
   const [selectedOrder, setSelectedOrder] = useState<any>(null); // For detail view
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
-  const [selectedSection, setSelectedSection] = useState<string>(
+  const [requestedSection, setSelectedSection] = useState<string>(
     initialSection && isSupportedWorkspaceSection(initialSection) ? initialSection : "offers"
   );
+  // A direct ?section= link must pass the same checks before any data effect runs.
+  const propertyAccount = isPropertyAccount(user?.role);
+  const restrictedSection = allSidebarItems.some(item => item.id === requestedSection) ||
+    requestedSection === "provider-opportunities" ||
+    (requestedSection === "service-requests" && (!user?.role || propertyAccount || ["user", "viewer"].includes(user.role)));
+  const selectedSection = restrictedSection && !sidebarItems.some(item => item.id === requestedSection)
+    ? sidebarItems.find(item => !item.href)?.id ?? "unavailable"
+    : requestedSection;
   const [activeLegalTab, setActiveLegalTab] = useState<string>("dashboard");
   const [activeFinancialTab, setActiveFinancialTab] = useState<string>(initialFinancialTab || "dashboard");
 
@@ -644,14 +664,14 @@ function BuildingManagementContent({
       }
     }
     if (rawTab) {
-      if (rawSection === 'legal' || selectedSection === 'legal') {
+      if ((rawSection || initialSection) === 'legal') {
         setActiveLegalTab(rawTab);
       }
-      if (rawSection === 'financial' || selectedSection === 'financial' || rawSection === 'finance') {
+      if ((rawSection || initialSection) === 'financial' || rawSection === 'finance') {
         setActiveFinancialTab(rawTab);
       }
     }
-  }, [searchParams, selectedSection]);
+  }, [searchParams, initialSection]);
 
   // User Management State
   const [users, setUsers] = useState<any[]>([]);
@@ -990,15 +1010,15 @@ function BuildingManagementContent({
   }, [activeOffersFilterTab, myOffers, allOffers]);
 
   useEffect(() => {
-     if (activeOfferTab === 'list') {
+     if (selectedSection === 'offers' && (!canPostOffer || activeOfferTab === 'list')) {
          if (activeOffersFilterTab === 'my') {
              offersApi.findMyOffers().then(res => setMyOffers(res.data)).catch(console.error);
          } else {
              setLoadingAllOffers(true);
-             offersApi.findAll().then(res => setAllOffers(res.data)).catch(console.error).finally(() => setLoadingAllOffers(false));
+             offersApi.findAll({ isActive: true }).then(res => setAllOffers(res.data)).catch(console.error).finally(() => setLoadingAllOffers(false));
          }
      }
-  }, [activeOfferTab, activeOffersFilterTab]);
+  }, [activeOfferTab, activeOffersFilterTab, canPostOffer, selectedSection]);
   
   // Filtering states
   const [activeOrdersFilterTab, setActiveOrdersFilterTab] = useState<"all" | "my">("all");
@@ -2471,7 +2491,6 @@ function BuildingManagementContent({
         video3d: property.video3d || "",
         checkImage: property.checkImage || "",
         status: "published",
-        isActive: true,
       };
 
       await offersApi.create(payload);
@@ -2489,8 +2508,8 @@ function BuildingManagementContent({
   const renderPropertyManagement = () => (
     <div className="space-y-8 animate-in fade-in duration-700">
       <div className="calm-panel property-management-card bg-card rounded-[1.25rem] shadow-sm dark:shadow-2xl shadow-primary/5 dark:shadow-stone-400 p-4 sm:p-10 border border">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 md:gap-6 mb-6 sm:mb-10">
-          <div className="flex items-center gap-3 sm:gap-5">
+        <div data-property-navigation className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 md:gap-6 mb-6 sm:mb-10">
+          <div data-department-legacy-heading className="flex items-center gap-3 sm:gap-5">
             <div className="calm-icon w-14 h-14 sm:w-16 sm:h-16 bg-card dark:bg-slate-900 rounded-[1rem] flex items-center justify-center shadow-sm dark:shadow-xl shadow-primary/5 dark:shadow-stone-400 text-foreground dark:text-white shrink-0">
               <Building className="w-7 h-7 sm:w-8 sm:h-8" />
             </div>
@@ -2507,9 +2526,11 @@ function BuildingManagementContent({
               { id: "financial", label: t('pm.financial.desc'), icon: SaudiRiyalIcon },
               { id: "reports", label: t('pm.reports'), icon: BarChart3 },
               { id: "service-requests", label: t('disputes.tab.service_requests'), icon: LayoutDashboard }
-            ].map((tab) => (
+            ].filter(tab => !propertyAccount || tab.id !== "service-requests").map((tab) => (
               <button 
                 key={tab.id}
+                aria-pressed={activePropertyTab === tab.id}
+                data-department-tab
                 onClick={() => setActivePropertyTab(tab.id as any)} 
                 className={`w-full sm:w-auto justify-center px-3 sm:px-6 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all duration-300 flex items-center gap-2 ${
                   activePropertyTab === tab.id 
@@ -2549,12 +2570,13 @@ function BuildingManagementContent({
         <div className="min-h-[400px] mt-6">
             {activePropertyTab === 'portfolio' && (
                <PropertyPortfolio
+                  internal={pathname.startsWith('/internal')}
                   properties={properties}
                   loading={loadingProperties}
                   onToggleActive={handleTogglePropertyActive}
                   onView={(p) => { setSelectedProperty(p); setShowPropertyDetails(true); }}
                   onCreate={() => setShowNewPropertyModal(true)}
-                  onExportOffer={handleExportPropertyToOffer}
+                  onExportOffer={canPostOffer ? handleExportPropertyToOffer : undefined}
                />
             )}
             {activePropertyTab === 'tenants' && renderTenants()}
@@ -2990,6 +3012,8 @@ function BuildingManagementContent({
               ].map((subTab) => (
                 <button 
                   key={subTab.id}
+                  aria-pressed={activeReportsSubTab === subTab.id}
+                  data-department-tab
                   onClick={() => setActiveReportsSubTab(subTab.id as any)}
                   className={`px-8 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-[0.2em] transition-all duration-300 ${
                     activeReportsSubTab === subTab.id 
@@ -3268,6 +3292,8 @@ function BuildingManagementContent({
 
   const handleOfferSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting || !canPostOffer) return;
+    let createdId: string | undefined;
     setIsSubmitting(true);
 
     try {
@@ -3278,7 +3304,8 @@ function BuildingManagementContent({
       }
 
       const submissionData: any = {
-        ...formData,
+        ...offerDescriptionFields({ ...formData, additionalNotes }),
+        status: "published",
         price: parseFloat(formData.price),
         area: parseFloat(formData.area),
         length: formData.length ? parseFloat(formData.length) : undefined,
@@ -3290,7 +3317,6 @@ function BuildingManagementContent({
         kitchens: formData.kitchens ? parseInt(formData.kitchens) : undefined,
         floors: formData.floors ? parseInt(formData.floors) : undefined,
         apartments: formData.apartments ? parseInt(formData.apartments) : undefined,
-        additionalNotes: additionalNotes,
         dealType, // Add deal type
         mainCategory, // Add main category
       };
@@ -3306,6 +3332,7 @@ function BuildingManagementContent({
       // Handle media uploads if offer was created successfully
       const offerId = response?.data?.id || response?.id;
       if (offerId) {
+        createdId = offerId;
         if (offerImages.length > 0) {
             await offersApi.uploadMedia(offerId, offerImages);
         }
@@ -3318,6 +3345,11 @@ function BuildingManagementContent({
       router.push('/offers');
     } catch (error) {
       console.error(error);
+      if (createdId) {
+        toast.error(language === 'ar' ? 'تم حفظ العرض وتعذر رفع كل الملفات. يمكنك إضافة الصور من تعديل العرض.' : 'Listing saved, but some uploads failed. Add photos from Edit offer.');
+        router.push(`/offers/${createdId}`);
+        return;
+      }
       toast.error(t('bm.toast.offerError'));
       setIsSubmitting(false);
     }
@@ -3372,27 +3404,13 @@ function BuildingManagementContent({
         return;
       }
 
-      const payload = {
-        ...createUserForm,
-        financialAgreementValue: parseFloat(createUserForm.financialAgreementValue) || 0,
-        // Role is strictly employee or collaborator for this form
-        role: createUserForm.role, 
-        isActive: true,
-        isVerified: true
-      };
-
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/user`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: JSON.stringify(payload)
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to create user');
+      const { firstName, lastName, phone, nationalId, financialAgreementType, financialAgreementValue } = createUserForm;
+      const agreement = { firstName, lastName, phone, nationalId, financialAgreementType,
+        financialAgreementValue: Number(financialAgreementValue) || 0 };
+      if (isAdmin) {
+        await api.post("/user", { ...createUserForm, ...agreement });
+      } else {
+        await api.post("/user/my-employees", agreement);
       }
 
       toast.success(t('bm.users.createSuccess'));
@@ -3418,7 +3436,7 @@ function BuildingManagementContent({
       });
     } catch (error: any) {
       console.error(error);
-      toast.error(error.message || t('bm.users.createError'));
+      toast.error(error.response?.data?.message?.toString() || t('bm.users.createError'));
     } finally {
       setIsSubmitting(false);
     }
@@ -3426,7 +3444,7 @@ function BuildingManagementContent({
 
   const renderUserManagement = () => (
     <div className="calm-panel bg-card p-4 rounded-xl shadow-sm border border">
-      <h1 className="text-lg font-bold text-gray-800 mb-4">{t('bm.title.users')}</h1>
+      <h1 data-department-legacy-heading className="text-lg font-bold text-gray-800 mb-4">{t('bm.title.users')}</h1>
       
       <SegmentedTabs value={activeUserTab} onValueChange={(v) => setActiveUserTab(v as "new" | "list")} dir={language === 'ar' ? 'rtl' : 'ltr'} className="w-full">
         <SegmentedList className="grid w-full grid-cols-2 mb-6 bg-slate-100 dark:bg-slate-800/60 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700/50 max-md:gap-1.5">
@@ -3449,7 +3467,7 @@ function BuildingManagementContent({
             </div>
           </div>
           
-          <form onSubmit={handleCreateUserSubmit} className="space-y-8">
+          <form data-department-form="employees" onSubmit={handleCreateUserSubmit} className="space-y-8">
             
             {/* Classification Section */}
             <div className="calm-panel bg-muted p-4 rounded-xl border border">
@@ -3465,21 +3483,21 @@ function BuildingManagementContent({
                         value="employee" 
                         checked={createUserForm.role === 'employee'} 
                         onChange={handleCreateUserChange}
-                        className="hidden" 
+                        className="sr-only"
                       />
                       <div className="text-center text-xs font-medium">{t('bm.users.role.employee')}</div>
                     </label>
-                    <label className={`flex-1 p-2 rounded-lg border-2 cursor-pointer transition-all ${createUserForm.role === 'collaborator' ? 'border-border dark:border-gray-600 bg-muted text-gray-700' : 'border hover:border-gray-300'}`}>
+                    {isAdmin && <label className={`flex-1 p-2 rounded-lg border-2 cursor-pointer transition-all ${createUserForm.role === 'collaborator' ? 'border-border dark:border-gray-600 bg-muted text-gray-700' : 'border hover:border-gray-300'}`}>
                       <input 
                         type="radio" 
                         name="role" 
                         value="collaborator" 
                         checked={createUserForm.role === 'collaborator'} 
                         onChange={handleCreateUserChange}
-                        className="hidden" 
+                        className="sr-only"
                       />
                       <div className="text-center text-xs font-medium">{t('bm.users.role.collaborator')}</div>
-                    </label>
+                    </label>}
                   </div>
                 </div>
 
@@ -3576,7 +3594,7 @@ function BuildingManagementContent({
             </div>
 
             {/* Permissions Section */}
-            <div className="calm-panel bg-muted p-3 sm:p-6 rounded-xl border border">
+            {isAdmin && <div className="calm-panel bg-muted p-3 sm:p-6 rounded-xl border border">
                <h3 className="text-base font-semibold text-gray-800 mb-2">{t('bm.users.permissions')}</h3>
                <p className="text-muted-foreground dark:text-gray-500 text-xs mb-6">{t('bm.users.permissions.desc')}</p>
 
@@ -3631,7 +3649,7 @@ function BuildingManagementContent({
                      </label>
                   </div>
                </div>
-            </div>
+            </div>}
 
             <div className="flex justify-end pt-4">
               <button
@@ -3663,7 +3681,7 @@ function BuildingManagementContent({
                 <p className="mt-2 text-muted-foreground dark:text-gray-500">{t('common.loading')}</p>
               </div>
             ) : users.length === 0 ? (
-              <div className="text-center py-10 text-muted-foreground dark:text-gray-500">{t('wallet.noData')}</div>
+              pathname.startsWith('/internal') ? <EmptyState title={t('wallet.noData')} description={!isAdmin ? (language === 'ar' ? 'أضف أول موظف لحسابك.' : 'Add your first employee.') : language === 'ar' ? 'أضف موظفًا أو مندوبًا وحدد الأقسام التي يمكنه الوصول إليها.' : 'Add an employee or collaborator and choose their department access.'}><Button onClick={() => setActiveUserTab('new')}><Plus aria-hidden="true" className="size-4" />{t('bm.users.newTitle')}</Button></EmptyState> : <div className="text-center py-10 text-muted-foreground dark:text-gray-500">{t('wallet.noData')}</div>
             ) : (
               <>
               <div className="overflow-x-auto hidden md:block">
@@ -3767,7 +3785,7 @@ function BuildingManagementContent({
       case "dashboard":
         return (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-4">
+            <div data-legal-metrics className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-4">
               <StatCard label={t('bm.all.title')}       value={allServices.length}   icon={Layers}   color="bg-muted text-slate-700" />
               <StatCard label={t('bm.disputes.title')}   value={disputes.length}      icon={Scale}    color="bg-muted text-slate-700" />
               <StatCard label={t('bm.contracts.title')}  value={contracts.length}     icon={FileText} color="bg-muted text-slate-700"   />
@@ -3787,7 +3805,7 @@ function BuildingManagementContent({
                   <Loader2 className="w-8 h-8 animate-spin text-muted-foreground dark:text-slate-300" />
                 </div>
               ) : allServices.length === 0 ? (
-                <div className="text-center py-6 md:py-12 opacity-40">
+                pathname.startsWith('/internal') ? <EmptyState title={t('bm.list.empty')} description={language === 'ar' ? 'ستظهر أحدث الخدمات القانونية هنا بعد تسجيلها.' : 'Recent legal services will appear here once registered.'}><Button variant="outline" onClick={() => setActiveLegalTab('all')}>{t('admin.legal.all')}</Button></EmptyState> : <div className="text-center py-6 md:py-12 opacity-40">
                   <Scale className="w-10 h-10 text-foreground dark:text-slate-200 mx-auto mb-3" />
                   <p className="text-xs font-bold text-muted-foreground dark:text-slate-400">{t('bm.list.empty')}</p>
                 </div>
@@ -4427,24 +4445,17 @@ function BuildingManagementContent({
       }
   }, [selectedSection, activeOrderTab]);
 
-  const fetchUsers = async () => {
-    setIsFetchingUsers(true);
-    try {
-      const res = await usersApi.findAll();
-      setUsers(res.data);
-    } catch (error) {
-      console.error(error);
-      toast.error(t('bm.toast.errorLoad'));
-    } finally {
-      setIsFetchingUsers(false);
-    }
-  };
-
   useEffect(() => {
-    if (activeLegalTab === 'users' && activeUserTab === 'list') {
-      fetchUsers();
-    }
-  }, [activeLegalTab, activeUserTab]);
+    if (selectedSection !== "users" || activeUserTab !== "list" || !user?.id) return;
+    const controller = new AbortController();
+    setUsers([]);
+    setIsFetchingUsers(true);
+    api.get(isAdmin ? "/user" : "/user/my-employees", { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setUsers(data); })
+      .catch(() => { if (!controller.signal.aborted) toast.error(t("bm.toast.errorLoad")); })
+      .finally(() => { if (!controller.signal.aborted) setIsFetchingUsers(false); });
+    return () => controller.abort();
+  }, [selectedSection, activeUserTab, user?.id, isAdmin, t]);
 
   useEffect(() => {
     if (selectedSection === 'properties' && activePropertyTab === 'portfolio') {
@@ -4826,7 +4837,7 @@ function BuildingManagementContent({
     return (
       <div className="space-y-6">
         <div className="calm-panel bg-card rounded-lg shadow-lg p-3 sm:p-6 mb-6">
-            <div className="flex items-center gap-3 mb-8">
+            <div data-department-legacy-heading className="flex items-center gap-3 mb-8">
                 <div className="p-2 bg-muted rounded-lg">
                     <FileText className="w-6 h-6 text-slate-600" />
                 </div>
@@ -4846,7 +4857,7 @@ function BuildingManagementContent({
                 </SegmentedList>
 
                 <TabsContent value="new" className="mt-6">
-                    <form onSubmit={handleOrderSubmit} className="space-y-6">
+                    <form data-department-form="requests" onSubmit={handleOrderSubmit} className="space-y-6">
                         <div className="space-y-4">
                             <Label>{t('orders.type')}</Label>
                             <RadioGroup value={orderFormData.orderType} onValueChange={(v) => setOrderFormData((p: any) => ({...p, orderType: v}))} className="flex gap-4">
@@ -5001,7 +5012,8 @@ function BuildingManagementContent({
                                 <Loader2 className="w-8 h-8 animate-spin text-slate-600 mx-auto" />
                             </div>
                         ) : (
-                            <div className="grid grid-cols-1 gap-4">
+                            <div data-request-results className="grid grid-cols-1 gap-4">
+                                {pathname.startsWith('/internal') && filteredOrders.length === 0 && <EmptyState title={language === 'ar' ? 'لا توجد طلبات لعرضها' : 'No requests to display'} description={language === 'ar' ? 'ستظهر الطلبات المسجلة هنا. يمكنك إنشاء طلب عقاري من علامة التبويب المجاورة.' : 'Registered requests will appear here. Create a property request from the adjacent tab.'}><Button onClick={() => setActiveOrderTab('new')}><Plus aria-hidden="true" className="size-4" />{t('bm.quick.new')}</Button></EmptyState>}
                                 {filteredOrders.map(order => (
                                     <div 
                                         key={order.id} 
@@ -5107,9 +5119,9 @@ function BuildingManagementContent({
     // Offer Form
     return (
       <div className="p-3 sm:p-6">
-        <SegmentedTabs value={activeOfferTab} onValueChange={(v) => setActiveOfferTab(v as "new" | "list")} dir={language === 'ar' ? 'rtl' : 'ltr'} className="w-full">
+        <SegmentedTabs value={canPostOffer ? activeOfferTab : "list"} onValueChange={(v) => setActiveOfferTab(v as "new" | "list")} dir={language === 'ar' ? 'rtl' : 'ltr'} className="w-full">
             <SegmentedList className="grid w-full grid-cols-2 mb-6 bg-slate-100 dark:bg-slate-800/60 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700/50 max-md:gap-1.5">
-                <SegmentedTrigger value="new" className="py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all data-[state=active]:bg-slate-900 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=inactive]:text-slate-600 data-[state=inactive]:hover:text-slate-900 max-md:rounded-full">
+                <SegmentedTrigger disabled={!canPostOffer} value="new" className="py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all data-[state=active]:bg-slate-900 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=inactive]:text-slate-600 data-[state=inactive]:hover:text-slate-900 max-md:rounded-full">
                     {t('bm.quick.new.offer')}
                 </SegmentedTrigger>
                 <SegmentedTrigger value="list" className="py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all data-[state=active]:bg-slate-900 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=inactive]:text-slate-600 data-[state=inactive]:hover:text-slate-900 max-md:rounded-full">
@@ -5201,7 +5213,7 @@ function BuildingManagementContent({
                         ref={fileInputRef} 
                         onChange={handleOfferImageUpload} 
                         multiple 
-                        accept="image/*" 
+                        accept="image/jpeg,image/png,image/webp"
                         className="hidden" 
                     />
                     <div className="calm-icon w-12 h-10 bg-muted rounded-full flex items-center justify-center mx-auto mb-3 group-hover:scale-110 transition-transform">
@@ -5232,7 +5244,7 @@ function BuildingManagementContent({
                         type="file" 
                         ref={video3dInputRef} 
                         onChange={handleOfferVideoUpload} 
-                        accept="video/*" 
+                        accept="video/mp4,video/webm"
                         className="hidden" 
                     />
                     <div className="calm-icon w-12 h-10 bg-muted rounded-full flex items-center justify-center mx-auto mb-3 group-hover:scale-110 transition-transform">
@@ -5333,7 +5345,7 @@ function BuildingManagementContent({
               </div>
 
                 <div className="space-y-3">
-                 <Label className="text-gray-700 font-bold">{t('pm.field.address')}</Label>
+                 <Label className="text-gray-700 font-bold">{t('pm.field.address')} {language === 'ar' ? '(يظهر في وصف الإعلان)' : '(shown in the listing description)'}</Label>
                  <div className="relative">
                     <Textarea 
                       name="address"
@@ -5742,14 +5754,20 @@ function BuildingManagementContent({
   };
 
   const renderMainContent = () => {
+    if (selectedSection === "unavailable") {
+      return <Link href="/department-hub">{language === "ar" ? "العودة إلى الإدارات" : "Back to departments"}</Link>;
+    }
+    if (selectedSection === "provider-opportunities" && showProviderOpportunities && user) {
+      return <ProviderOpportunities key={user.id} admin={isAdmin} />;
+    }
     if (selectedSection === "orders") {
       return renderOrdersSection();
     }
     if (selectedSection === "financial") {
-      return <FinancialPage embedded initialTab={activeFinancialTab || initialFinancialTab || "dashboard"} />;
+      return <FinancialPage key={activeFinancialTab} embedded initialTab={activeFinancialTab || initialFinancialTab || "dashboard"} />;
     }
     if (selectedSection === "marketing") {
-      return <MarketingPage />;
+      return <MarketingPage embedded={pathname.startsWith("/internal")} />;
     }
     if (selectedSection === "users") {
       return renderUserManagement();
@@ -6074,7 +6092,7 @@ function BuildingManagementContent({
        return (
         <div className="space-y-6">
           <div className="calm-panel bg-card rounded-lg shadow-lg p-3 sm:p-6 mb-6">
-            <div className="flex items-center justify-between gap-4 mb-6">
+            <div data-department-legacy-heading className="flex items-center justify-between gap-4 mb-6">
               <div className="flex items-center gap-3">
               <div className="p-2 bg-muted rounded-lg">
                 <Scale className="w-6 h-6 text-slate-700" />
@@ -6087,10 +6105,12 @@ function BuildingManagementContent({
             </div>
 
             <div className="mb-6">
-              <div className="flex flex-wrap gap-2"dir="rtl">
+              <div data-legal-navigation className="flex flex-wrap gap-2" dir={language === 'ar' ? 'rtl' : 'ltr'}>
                 {legalNavItems.map((item) => (
                   <button
                     key={item.id}
+                    aria-pressed={activeLegalTab === item.id}
+                    data-department-tab
                     onClick={() => setActiveLegalTab(item.id)}
                     className={`px-4 py-2 text-xs font-medium rounded-lg border transition-colors ${
                       activeLegalTab === item.id
@@ -6253,7 +6273,7 @@ function BuildingManagementContent({
             ${isMobileSidebarOpen ? 'translate-x-0' : language === 'ar' ? 'translate-x-full lg:translate-x-0' : '-translate-x-full lg:translate-x-0'}
           `}
         >
-          <div className="calm-panel bg-card/90 backdrop-blur-3xl p-3 sm:p-6 h-full rounded-[1.25rem] border border-border dark:border-white/50 shadow-sm dark:shadow-2xl flex flex-col gap-3 md:gap-6">
+          <div data-workspace-rail className="calm-panel bg-card/90 backdrop-blur-3xl p-3 sm:p-6 h-full rounded-[1.25rem] border border-border dark:border-white/50 shadow-sm dark:shadow-2xl flex flex-col gap-3 md:gap-6">
             <div className="space-y-6">
               <motion.button 
                 whileHover={{ x: language === 'ar' ? -5 : 5 }}
@@ -6266,22 +6286,37 @@ function BuildingManagementContent({
                 </div>
                 <span className="font-bold text-[11px] uppercase tracking-widest">{t('wallet.backToHome')}</span>
               </motion.button>
-              <div className="px-2">
+              <div data-workspace-brand className="px-2">
+                <Building2 data-workspace-brand-icon aria-hidden="true" className="hidden" />
+                <p data-workspace-brand-name className="hidden">{language === 'ar' ? 'الوساطة الرقمية' : 'Digital Brokerage'}</p>
                 <h1 className="text-xl font-black text-slate-900 tracking-tighter mb-1">{t('bm.sidebar.title')}</h1>
                 <div className="w-8 h-1 bg-card dark:bg-slate-900 rounded-full" />
               </div>
             </div>
 
             <nav className="flex flex-col gap-4 flex-1 overflow-y-auto pr-1 hide-scrollbar">
+              {user && !propertyAccount && settings.moduleFlags.services !== 'disabled' && (
+                <Link href={requestTrackingHref(user)}
+                  className="flex min-h-12 items-center rounded-xl border border-[#b4cce0] px-4 py-3 text-sm font-semibold text-[#205a89] hover:bg-[#edf4fb] dark:text-[#a7d8ff] dark:hover:bg-[#15253a]">
+                  {t('header.myRequests')}
+                </Link>
+              )}
               {sidebarItems.map((item, index) => (
                 <motion.button
                   key={item.id}
+                  data-workspace-section={item.id}
+                  aria-pressed={selectedSection === item.id}
                   initial={{ opacity: 0, x: language === 'ar' ? 20 : -20 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.3 + (index * 0.1) }}
                   whileHover={{ x: language === 'ar' ? -8 : 8 }}
                   whileTap={{ scale: 0.985 }}
                   onClick={() => {
+                        if (item.href) {
+                          router.push(item.href);
+                          setIsMobileSidebarOpen(false);
+                          return;
+                        }
                         setSelectedSection(item.id);
                         if (item.id === "legal") {
                           setActiveLegalTab("dashboard");
@@ -6314,6 +6349,7 @@ function BuildingManagementContent({
                     ) : (
                       <item.icon className="h-6 w-6 lg:h-7 lg:w-7 transition-all duration-700" />
                     )}
+                    {item.image && <item.icon data-workspace-line-icon aria-hidden="true" className="hidden" />}
                   </div>
                   
                   {/* Text Content */}
@@ -6344,13 +6380,13 @@ function BuildingManagementContent({
 
             {/* Sidebar Footer: Subscription badge for non-admins */}
             {!isAdmin && subStatus && (
-              <div className={`mt-auto mb-2 p-3 rounded-[1.25rem] flex items-center gap-3 transition-all cursor-pointer ${
+              <div data-workspace-subscription className={`mt-auto mb-2 p-3 rounded-[1.25rem] flex items-center gap-3 transition-all ${
                 subStatus.daysLeft <= 0 && (settings.uiFlags?.enable_global_free_trial || subStatus.hasFreeTrial || (user?.role === Role.AGENT && settings.uiFlags?.show_agents_all_departments_access))
                   ? 'bg-blue-50 border-blue-200'
                   : subStatus.noExpiry
                   ? 'bg-muted border'
                   : subStatus.daysLeft <= 7
-                  ? 'bg-red-50 border-red-200 animate-pulse'
+                  ? 'bg-red-50 border-red-200'
                   : 'bg-muted border'
               }`}>
                 <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
@@ -6386,8 +6422,8 @@ function BuildingManagementContent({
         </aside>
 
         {/* Main Workspace - Adjusted for sidebar */}
-        <div className={`flex-1 overflow-hidden relative w-full ${language === 'ar' ? 'lg:mr-[25rem]' : 'lg:ml-[25rem]'}`}>
-          <main className="h-full overflow-y-auto overflow-x-hidden p-4 pt-[calc(5rem+env(safe-area-inset-top))] sm:p-5 sm:pt-[calc(5rem+env(safe-area-inset-top))] lg:p-12">
+        <div data-workspace-content className={`flex-1 overflow-hidden relative w-full ${language === 'ar' ? 'lg:mr-[25rem]' : 'lg:ml-[25rem]'}`}>
+          <main data-workspace-main className="h-full overflow-y-auto overflow-x-hidden p-4 pt-[calc(5rem+env(safe-area-inset-top))] sm:p-5 sm:pt-[calc(5rem+env(safe-area-inset-top))] lg:p-12">
             <AnimatePresence mode="wait">
               <motion.div
                 key={selectedSection}
@@ -6398,7 +6434,23 @@ function BuildingManagementContent({
                 className="w-full max-w-7xl mx-auto px-4 md:px-6 lg:px-8"
               >
        
-                <div className="mt-8">
+                <div data-department={selectedSection} className="mt-8">
+                  {pathname.startsWith('/internal') && selectedSection !== 'offers' && (() => {
+                    const item = sidebarItems.find(item => item.id === selectedSection);
+                    if (!item) return null;
+                    const descriptions: Record<string, [string, string]> = {
+                      'provider-opportunities': isAdmin
+                        ? ['راجع طلبات الخدمات وعروض المزودين.', 'Review service requests and provider offers.']
+                        : ['تصفّح الطلبات وقدّم عرضك للخدمات المعتمدة لك.', 'Browse requests and bid on your approved services.'],
+                      orders: ['إنشاء الطلبات العقارية ومتابعة الطلبات المسجلة.', 'Create property requests and follow registered requests.'],
+                      marketing: ['إدارة الإعلانات والتصوير ومتابعة طلبات التسويق.', 'Manage advertising, photography and marketing requests.'],
+                      properties: ['متابعة محفظة العقارات والمستأجرين والتحصيل والتقارير.', 'Manage your property portfolio, tenants, collections and reports.'],
+                      financial: ['متابعة المعاملات والدفعات والعمولات والمصروفات.', 'Review transactions, payments, commissions and expenses.'],
+                      legal: ['متابعة الخدمات والعقود والنزاعات القانونية.', 'Follow legal services, contracts and disputes.'],
+                      users: !isAdmin ? ['إضافة موظفي حسابك ومتابعتهم.', 'Add and view your employees.'] : ['إدارة ملفات الموظفين والمناديب وصلاحيات الأقسام.', 'Manage employees, collaborators and department permissions.'],
+                    };
+                    return <DepartmentHeader title={item.label} description={descriptions[selectedSection]?.[language === 'ar' ? 0 : 1] || ''} icon={item.icon} />;
+                  })()}
                   {renderMainContent()}
                 </div>
               </motion.div>

@@ -1,4 +1,4 @@
-.page { --editor-bg:#f5f4f0; --editor-card:#fff; --editor-ink:#0b192c; --editor-muted:#526071; --editor-border:#dce3eb; --editor-gold:#946528; background:var(--editor-bg); color:var(--editor-ink); min-height:100dvh; padding:30px 28px 96px; }
+.page { --editor-bg:#f5f4f0; --editor-card:#fff; --editor-ink:#0b192c; --editor-muted:#526071; --editor-border:#dce3eb; --editor-gold:#946528; background:transparent; color:var(--editor-ink); min-height:100dvh; padding:30px 28px 96px; }
 :global(.dark) .page { --editor-bg:#0b192c; --editor-card:#13243a; --editor-ink:#f1f5f9; --editor-muted:#bfccda; --editor-border:#2d435c; --editor-gold:#e6bb78; }
 .shell { max-width:1200px; margin-inline:auto; display:grid; grid-template-columns:.8fr 1.2fr; gap:64px; align-items:start; }
 .orientation { position:sticky; top:28px; }
@@ -12,9 +12,10 @@
 .form { display:grid; grid-template-columns:1fr 1fr; gap:24px 20px; }
 .field,.wide { display:flex; flex-direction:column; gap:10px; color:var(--editor-ink); font-size:14px; }
 .wide { grid-column:1/-1; }
-.form input,.form textarea { width:100%; min-width:0; border:1px solid var(--editor-border); border-radius:8px; min-height:52px; padding:12px 14px; background:var(--editor-card); color:var(--editor-ink); }
+.form select,.form input,.form textarea { width:100%; min-width:0; border:1px solid var(--editor-border); border-radius:8px; min-height:52px; padding:12px 14px; background:var(--editor-card); color:var(--editor-ink); }
+.form input.publish { width:18px; min-height:18px; vertical-align:middle; }
 .form textarea { min-height:130px; resize:vertical; }
-.form input:focus-visible,.form textarea:focus-visible,.page a:focus-visible,.page button:focus-visible { outline:2px solid var(--editor-gold); outline-offset:3px; }
+.form select:focus-visible,.form input:focus-visible,.form textarea:focus-visible,.page a:focus-visible,.page button:focus-visible { outline:2px solid var(--editor-gold); outline-offset:3px; }
 .actions { display:flex; flex-wrap:wrap; gap:20px; align-items:center; border-top:1px solid var(--editor-border); padding-top:24px; grid-column:1/-1; }
 .actions button,.secondary { display:inline-flex; justify-content:center; align-items:center; gap:12px; min-height:52px; padding:12px 28px; background:var(--editor-ink); color:var(--editor-bg); border-radius:8px; font-size:14px; font-weight:650; }
 .actions button:disabled { opacity:.5; cursor:not-allowed; }

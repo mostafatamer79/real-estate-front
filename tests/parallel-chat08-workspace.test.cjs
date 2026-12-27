@@ -45,7 +45,8 @@ test('canUserMutateFinancials enforces strict server-compatible role and departm
 
   // User with finance or legal department
   assert.equal(canUserMutateFinancials({ role: 'agent', departments: ['finance'] }), true, 'Finance user can mutate financials');
-  assert.equal(canUserMutateFinancials({ role: 'agent', departments: ['legal'] }), true, 'Legal user can mutate financials');
+  assert.equal(canUserMutateFinancials({ role: 'agent', departments: ['legal'] }), false, 'Old legal grants do not make brokers legal staff');
+  assert.equal(canUserMutateFinancials({ role: 'legal', departments: ['legal'] }), true, 'Legal staff retain access');
 
   // User with other department without finance/legal
   assert.equal(canUserMutateFinancials({ role: 'agent', departments: ['marketing'] }), false, 'Marketing user cannot mutate financials');

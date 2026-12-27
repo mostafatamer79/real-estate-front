@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
+import { isPropertyAccount } from "@/lib/redesign-department-navigation";
 import { canManageUsers } from "@/lib/user-management-permissions";
 import { User, Role, VerifyStatus } from "@/types/user";
 import { 
@@ -119,6 +120,10 @@ function UserModal({ onClose, onCreated, user, managers = [] }: { onClose: () =>
     else if (form.role === 'employee' && form.department.length === 0) setForm(f => ({ ...f, department: ['employees'] }));
   }, [form.role]);
 
+  const propertyRole = isPropertyAccount(form.role);
+  const specialist = ['marketing', 'legal'].includes(form.role);
+  const editableGrants = !propertyRole && !specialist && !['viewer', 'user'].includes(form.role);
+
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const phoneRegex = /^05\d{8}$/;
 
@@ -149,11 +154,19 @@ function UserModal({ onClose, onCreated, user, managers = [] }: { onClose: () =>
         firstName: form.firstName,
         lastName: form.lastName,
         role: form.role,
-        departments: form.department,
-        departmentPermissions: form.departmentPermissions,
+        departments: propertyRole ? ['offers', 'orders', 'properties', 'finance']
+          : specialist ? [form.role] : editableGrants ? form.department : [],
+        departmentPermissions: propertyRole
+          ? { offers: 'manage', orders: 'manage', properties: 'manage', financial: 'manage' }
+          : specialist ? { [form.role]: 'manage' } : editableGrants ? form.departmentPermissions : {},
         parentId: form.role === 'employee' ? form.parentId : undefined,
         hasFreeTrial: form.hasFreeTrial,
       };
+      // Editing contact details must preserve any existing view-only or denied access.
+      if (user?.id && user.role === form.role && !editableGrants) {
+        delete payload.departments;
+        delete payload.departmentPermissions;
+      }
       if (!user?.id && form.email) payload.email = form.email;
       if (form.phone) payload.phone = form.phone;
 
@@ -245,12 +258,14 @@ function UserModal({ onClose, onCreated, user, managers = [] }: { onClose: () =>
               <label className="text-[10px] font-black text-muted-foreground dark:text-slate-400 uppercase tracking-widest">الصلاحية</label>
               <select value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))} className="w-full h-11 bg-muted rounded-xl px-4 text-sm font-bold border border-transparent focus:border-slate-950 outline-none transition-all appearance-none">
                 <option value={Role.VIEWER}>{language === 'ar' ? 'مشاهد (Viewer)' : 'Viewer'}</option>
-                <option value={Role.AGENT}>{language === 'ar' ? 'مقدم خدمة (Agent)' : 'Agent'}</option>
+                <option value={Role.AGENT}>{language === 'ar' ? 'مسوّق عقاري' : 'Real estate agent'}</option>
+                <option value={Role.BROKER}>{language === 'ar' ? 'وسيط عقاري / شركة عقارية' : 'Real estate broker / company'}</option>
+                <option value={Role.OWNER}>{language === 'ar' ? 'مالك العقار' : 'Property owner'}</option>
                 <option value={Role.MANGER}>{language === 'ar' ? 'مدير (Manager)' : 'Manager'}</option>
                 <option value={Role.EMPLOYEE}>{language === 'ar' ? 'موظف (Employee)' : 'Employee'}</option>
-                <option value={Role.LEGAL}>{language === 'ar' ? 'محامي (Lawyer)' : 'Lawyer'}</option>
+                <option value={Role.LEGAL}>{language === 'ar' ? 'الإدارة القانونية (داخلي)' : 'Legal staff'}</option>
                 <option value={Role.FINANCE}>{language === 'ar' ? 'مالي (Finance)' : 'Finance'}</option>
-                <option value={Role.MARKETING}>{language === 'ar' ? 'تسويق (Marketing)' : 'Marketing'}</option>
+                <option value={Role.MARKETING}>{language === 'ar' ? 'إدارة التسويق (داخلي)' : 'Marketing staff'}</option>
                 <option value={Role.ADMIN}>{language === 'ar' ? 'Super Admin' : 'Super Admin'}</option>
                 <option value={Role.USER}>{language === 'ar' ? 'مستفيد (Beneficiary)' : 'Beneficiary'}</option>
               </select>
@@ -286,7 +301,15 @@ function UserModal({ onClose, onCreated, user, managers = [] }: { onClose: () =>
             </button>
           </div>
 
-          {form.role !== Role.USER && (
+          {propertyRole && (
+            <p className="text-xs leading-6">
+              {language === 'ar'
+                ? 'إدارات الحساب هي العروض والطلبات والأملاك والمالية والموظفين. تقديم خدمات التسويق أو القانونية أو الخدمات العامة يحتاج إلى طلب مستقل واعتماد الإدارة.'
+                : 'Includes offers, orders, properties, finance and employees. Providing marketing, legal or general services requires a separate approved application.'}
+              {' '}<Link href="/admin/service-providers" className="underline">{language === 'ar' ? 'مراجعة طلبات المزودين' : 'Review provider applications'}</Link>
+            </p>
+          )}
+          {editableGrants && (
             <div className="space-y-2">
               <label className="text-[10px] font-black text-muted-foreground dark:text-slate-400 uppercase tracking-widest">الإدارة</label>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -337,7 +360,7 @@ function UserModal({ onClose, onCreated, user, managers = [] }: { onClose: () =>
             </div>
           )}
 
-          {form.role !== Role.USER && (
+          {editableGrants && (
             <div className="calm-panel space-y-3 rounded-2xl border border-slate-200 bg-muted/50 p-4">
               <div>
                 <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground dark:text-slate-400">

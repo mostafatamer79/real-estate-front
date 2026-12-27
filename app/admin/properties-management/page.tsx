@@ -363,7 +363,6 @@ export default function AdminPropertiesManagementPage() {
         video3d: property.video3d || "",
         checkImage: property.checkImage || "",
         status: "published",
-        isActive: true,
       };
 
       await offersApi.create(payload);

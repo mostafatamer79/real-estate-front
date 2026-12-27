@@ -233,7 +233,7 @@ test("production helper: tracking contract distinguishes provider opportunities 
   const contract = getTrackingNavigationContract();
 
   // Distinct endpoints for different responsibilities
-  assert.equal(contract.clientRequestsHref, "/services/my-requests");
+  assert.equal(contract.clientRequestsHref, "/wallet?tab=requests");
   assert.equal(contract.providerRequestsHref, "/services/provider-requests");
   assert.notEqual(contract.clientRequestsHref, contract.providerRequestsHref);
 

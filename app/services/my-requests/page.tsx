@@ -44,7 +44,6 @@ import { canPriceServiceRequest, requestPriceDepartment, serviceRequestInvoiceLo
 
 const STAFF_ROLES = new Set([
   "admin",
-  "agent",
   "manager",
   "employee",
   "marketing",
@@ -108,7 +107,8 @@ export default function MyServiceRequestsPage() {
   }, []);
   useEffect(() => {
     if (!authLoading && (!isAuthenticated || !user)) router.replace(loginHref('/services/my-requests'));
-  }, [authLoading, isAuthenticated, user, router]);
+    else if (!authLoading && !canManageRequests) router.replace('/wallet?tab=requests');
+  }, [authLoading, isAuthenticated, user, router, canManageRequests]);
   useEffect(() => { setActionError(null); }, [selectedRequest?.id]);
   const errorMessage = (error: unknown, fallback: string) => {
     const failure = error as { response?: { data?: { message?: string | string[] } } };
@@ -482,7 +482,7 @@ export default function MyServiceRequestsPage() {
                 ? "تابع طلباتك وعروض مقدمي الخدمات من صفحة المتابعة، والفواتير المتاحة للدفع من المحفظة."
                 : "Track your requests and provider quotes on the tracking page, and available invoices in your wallet."}
             </p>
-            <Link href="/services/provider-requests" className={styles.walletActionBtn}>
+            <Link href="/wallet?tab=requests" className={styles.walletActionBtn}>
               {isAr ? "متابعة طلباتي وعروض الخدمات" : "Track my service requests"}
             </Link>
             <Link href="/services/legal-requests" className={styles.clientSecondaryLink}>

@@ -372,168 +372,34 @@
   outline-offset: 2px;
 }
 
-/* Tablet and mobile portrait */
+/* One compact navigation row; all six destinations remain available in the menu. */
+@media (width > 820px) {
+  .header nav.nav button.menuButton, .secondaryMenu { display: none; }
+}
 @media (max-width: 820px) {
   .header nav.nav {
     display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    padding: max(10px, env(safe-area-inset-top)) 14px 12px;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 8px;
+    padding: max(8px, env(safe-area-inset-top)) 16px 8px;
     font-size: 13px;
   }
-
-  .brandLink {
-    order: 1;
-    align-self: center;
-  }
-
-  .brandSvg {
-    width: 30px;
-    height: 34px;
-  }
-
-  .navGroupStart {
-    order: 2;
-    justify-content: center;
-    gap: 2px 14px;
-  }
-
-  .navGroupEnd {
-    order: 3;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .navLinksPair {
-    justify-content: center;
-    gap: 2px 14px;
-  }
-
-  .navUtility {
-    justify-content: center;
-    gap: 10px;
-  }
-
+  .header nav.nav .brandLink { flex: 0 0 44px; }
+  .brandSvg { width: 30px; height: 34px; }
+  .navGroupStart, .navLinksPair { display: none; }
+  .navGroupEnd { display: flex; flex-wrap: nowrap; }
+  .navUtility { gap: 6px; }
+  .header nav.nav a.accountLink { padding-inline: 12px; font-size: 12px; }
+  .header nav.nav button.langButton { padding-inline: 10px; }
   .secondaryMenu {
-    inset-inline: 14px;
+    inset-inline: 12px;
     min-width: 0;
-  }
-}
-
-/* Very small phones (320px - 440px): logo row + 2x3 link grid + utilities row */
-@media (max-width: 440px) {
-  .header nav.nav {
-    gap: 4px;
-    padding: max(8px, env(safe-area-inset-top)) 10px 10px;
-    font-size: 12px;
-  }
-
-  .navGroupStart,
-  .navLinksPair {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: 100%;
-    gap: 2px 6px;
-  }
-
-  .navGroupEnd {
-    width: 100%;
-  }
-
-  .navUtility {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
-  }
-
-  .header nav.nav a.navLink {
-    width: 100%;
-    padding: 4px 2px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .header nav.nav a.accountLink,
-  .header nav.nav button.langButton {
-    padding: 6px 12px;
-    font-size: 12px;
-  }
-
-  .header nav.nav button.menuButton {
-    padding: 6px 10px;
-  }
-
-  .secondaryMenu {
-    inset-inline: 10px;
-  }
-}
-
-/* Landscape phones (including 844x390) */
-@media (max-height: 500px) and (min-width: 520px) {
-  .header nav.nav {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-    gap: 6px;
-    padding: max(4px, env(safe-area-inset-top)) 14px 6px;
-    font-size: 11px;
-  }
-
-  .brandLink {
-    order: initial;
-  }
-
-  .brandSvg {
-    width: 26px;
-    height: 30px;
-  }
-
-  .navGroupStart {
-    order: initial;
-    justify-content: flex-start;
-    gap: 2px 8px;
-  }
-
-  .navGroupEnd {
-    order: initial;
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 6px;
-  }
-
-  .navLinksPair {
-    gap: 2px 8px;
-  }
-
-  .navUtility {
-    gap: 4px;
-  }
-
-  .header nav.nav a.navLink {
-    padding: 4px 2px;
-  }
-
-  .header nav.nav a.accountLink,
-  .header nav.nav button.langButton {
-    padding: 4px 10px;
-    font-size: 11px;
-  }
-
-  .header nav.nav button.menuButton {
-    padding: 4px 8px;
-  }
-
-  .secondaryMenu {
-    inset-inline-start: auto;
-    inset-inline-end: 14px;
-    min-width: 220px;
-    max-height: calc(100svh - 60px);
+    max-height: calc(100svh - 88px - env(safe-area-inset-top));
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
+  .mobileLinks { display: grid; grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

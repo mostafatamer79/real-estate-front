@@ -6,7 +6,7 @@ export function cinematicRouteFamily(pathname: string | null): CinematicRouteFam
   if (/^\/(login|nafath-login|verify-otp|complete-profile)(\/|$)/.test(path)) return "auth";
   if (path.startsWith("/admin")) return "admin";
   if (path.startsWith("/internal") || path.startsWith("/department-hub")) return "internal";
-  if (path.startsWith("/customerservice") || path.startsWith("/chat")) return "support";
+  if (path === "/complaints" || path.startsWith("/customerservice") || path.startsWith("/chat")) return "support";
   if (path.startsWith("/offers") || path.startsWith("/services") || path.startsWith("/service-providers") || path.startsWith("/scan-map")) return "browse";
   return "workspace";
 }

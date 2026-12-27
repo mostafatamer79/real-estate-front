@@ -1,225 +1,101 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
+import Image from "next/image";
+import { ChartNoAxesCombined, Landmark, MessageCircle, ClipboardCheck, FileSearch, CalendarDays } from "lucide-react";
 import styles from "./login-cinematic-art.module.css";
 
-type CourtyardZoneId = "discover" | "services" | "followup";
+const SECTIONS = [
+  { id: "discover", index: "01", ar: "استكشف العقار", en: "Discover", captionAr: "استعراض الوحدات السكنية والمخططات المتاحة بوضوح.", captionEn: "Browse residences and available floor plans with clarity." },
+  { id: "services", index: "02", ar: "الخدمات", en: "Services", captionAr: "طلب تقييم، تمويل، أو استشارة عقارية مخصصة.", captionEn: "Request valuation, financing, or tailored property advice." },
+  { id: "followup", index: "03", ar: "المتابعة", en: "Follow up", captionAr: "متابعة طلباتك ومواعيدك من لوحة واحدة.", captionEn: "Track your requests and appointments in one place." },
+] as const;
 
-interface CourtyardZone {
-  id: CourtyardZoneId;
-  index: string;
-  labelAr: string;
-  labelEn: string;
-  captionAr: string;
-  captionEn: string;
-}
+// Illustrative properties from the selected design, not live listings.
+const PROPERTIES = [
+  { ar: "فيلا حديثة — حي النرجس", en: "Modern villa — Al Narjis", rooms: 5, baths: 4, area: 320, price: "1,250,000", image: "/artworks/banan/unique-terrace.png" },
+  { ar: "شقة فاخرة — حي الياسمين", en: "Luxury apartment — Al Yasmin", rooms: 3, baths: 2, area: 145, price: "780,000", image: "/artworks/banan/banan-penthouse-terrace.jpg" },
+  { ar: "دوبلكس — حي الملقا", en: "Duplex — Al Malqa", rooms: 4, baths: 3, area: 260, price: "1,050,000", image: "/artworks/banan/banan-smart-district.jpg" },
+] as const;
 
-const COURTYARD_ZONES: readonly CourtyardZone[] = [
-  {
-    id: "discover",
-    index: "01",
-    labelAr: "استكشف العقار",
-    labelEn: "Discover",
-    captionAr: "استعراض الوحدات السكنية والمخططات المتاحة بوضوح.",
-    captionEn: "Browse curated residences and architectural floor plans.",
-  },
-  {
-    id: "services",
-    index: "02",
-    labelAr: "الخدمات",
-    labelEn: "Services",
-    captionAr: "طلب تقييم، تمويل، أو استشارة عقارية مخصصة.",
-    captionEn: "Request valuation, financing, or tailored advisory.",
-  },
-  {
-    id: "followup",
-    index: "03",
-    labelAr: "المتابعة",
-    labelEn: "Follow up",
-    captionAr: "متابعة طلباتك ومواعيدك من لوحة واحدة.",
-    captionEn: "Track your requests and appointments in one place.",
-  },
-];
+const SERVICES = [
+  { icon: ChartNoAxesCombined, ar: "التقييم العقاري", en: "Property valuation", detailAr: "تقدير قيمة العقار لاتخاذ قرار أوضح.", detailEn: "Understand your property's value before your next decision." },
+  { icon: Landmark, ar: "حلول التمويل", en: "Financing options", detailAr: "استكشاف خيارات التمويل المناسبة لاحتياجك.", detailEn: "Explore financing options suited to your needs." },
+  { icon: MessageCircle, ar: "الاستشارات العقارية", en: "Property advisory", detailAr: "اطلب استشارة مخصصة لخطوتك القادمة.", detailEn: "Request tailored advice for your next move." },
+] as const;
 
-interface LoginCinematicArtProps {
-  language: string;
-}
+const FOLLOWUP = [
+  { icon: ClipboardCheck, ar: "إرسال الطلب", en: "Submit a request", detailAr: "حدد الخدمة وأضف تفاصيل احتياجك.", detailEn: "Choose a service and share what you need." },
+  { icon: FileSearch, ar: "متابعة المستجدات", en: "Follow the updates", detailAr: "راجع حالة طلبك وتواصل بشأن تفاصيله.", detailEn: "Review your request status and discuss the details." },
+  { icon: CalendarDays, ar: "إدارة المواعيد", en: "Manage appointments", detailAr: "تابع مواعيدك والخطوات التالية من مكان واحد.", detailEn: "Keep track of appointments and next steps in one place." },
+] as const;
 
-/**
- * Interactive architectural blueprint elevation with line-draw reveal,
- * gentle hover/active node pulse, and keyboard-accessible zone hotspots.
- */
-export default function LoginCinematicArt({ language }: LoginCinematicArtProps) {
-  const [activeZoneId, setActiveZoneId] = useState<CourtyardZoneId>("discover");
+export default function LoginCinematicArt({ language }: { language: string }) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const id = useId();
   const isArabic = language === "ar";
-  const activeZone =
-    COURTYARD_ZONES.find((zone) => zone.id === activeZoneId) ?? COURTYARD_ZONES[0];
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    let next: number;
+    if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = SECTIONS.length - 1;
+    else if (event.key === "ArrowRight") next = (activeIndex + (isArabic ? -1 : 1) + SECTIONS.length) % SECTIONS.length;
+    else if (event.key === "ArrowLeft") next = (activeIndex + (isArabic ? 1 : -1) + SECTIONS.length) % SECTIONS.length;
+    else return;
+    event.preventDefault();
+    setActiveIndex(next);
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-tab-index="${next}"]`)?.focus();
+  }
 
   return (
-    <div
-      className={styles.artRoot}
-      aria-label={
-        isArabic
-          ? "مخطط تفاعلي للفناء المعماري"
-          : "Interactive architectural courtyard blueprint"
-      }
-    >
-      <div className={styles.svgFrame}>
-        <svg
-          viewBox="0 0 360 112"
-          className={styles.wireframeSvg}
-          role="img"
-          aria-label={
-            isArabic
-              ? "رسم تخطيطي لفناء معماري من ثلاثة أقسام"
-              : "Architectural courtyard blueprint with three interactive sections"
-          }
-        >
-          {/* Blueprint datum grid */}
-          <line x1="8" y1="98" x2="352" y2="98" className={styles.gridLine} />
-          <line x1="120" y1="10" x2="120" y2="104" className={styles.gridLine} />
-          <line x1="240" y1="10" x2="240" y2="104" className={styles.gridLine} />
-
-          {/* Zone 01: Residence Wing & Terraced Elevation */}
-          <g
-            onClick={() => setActiveZoneId("discover")}
-            className={`${styles.zoneGroup} ${
-              activeZoneId === "discover" ? styles.zoneGroupActive : ""
-            }`}
-          >
-            <rect
-              x="16"
-              y="24"
-              width="96"
-              height="74"
-              rx="1"
-              pathLength={100}
-              className={`${styles.zoneStroke} ${styles.drawDelay1}`}
-            />
-            <rect
-              x="28"
-              y="38"
-              width="28"
-              height="36"
-              rx="1"
-              pathLength={100}
-              className={`${styles.zoneStroke} ${styles.drawDelay2}`}
-            />
-            <rect
-              x="66"
-              y="38"
-              width="34"
-              height="22"
-              rx="1"
-              pathLength={100}
-              className={`${styles.zoneStroke} ${styles.drawDelay3}`}
-            />
-            <line x1="16" y1="18" x2="112" y2="18" className={styles.zoneAccent} />
-            <circle cx="64" cy="24" r="6" className={styles.zonePulseRing} />
-            <circle
-              cx="64"
-              cy="24"
-              r={activeZoneId === "discover" ? 3.5 : 2.5}
-              className={styles.zoneNode}
-            />
-          </g>
-
-          {/* Zone 02: Central Courtyard & Colonnade */}
-          <g
-            onClick={() => setActiveZoneId("services")}
-            className={`${styles.zoneGroup} ${
-              activeZoneId === "services" ? styles.zoneGroupActive : ""
-            }`}
-          >
-            <rect
-              x="128"
-              y="42"
-              width="104"
-              height="56"
-              rx="1"
-              pathLength={100}
-              className={`${styles.zoneStroke} ${styles.drawDelay2}`}
-            />
-            <path
-              d="M142 98 V64 A14 14 0 0 1 170 64 V98"
-              pathLength={100}
-              className={`${styles.zoneStroke} ${styles.drawDelay3}`}
-            />
-            <path
-              d="M190 98 V64 A14 14 0 0 1 218 64 V98"
-              pathLength={100}
-              className={`${styles.zoneStroke} ${styles.drawDelay3}`}
-            />
-            <rect x="148" y="82" width="64" height="8" rx="1" className={styles.zoneAccent} />
-            <circle cx="180" cy="42" r="6" className={styles.zonePulseRing} />
-            <circle
-              cx="180"
-              cy="42"
-              r={activeZoneId === "services" ? 3.5 : 2.5}
-              className={styles.zoneNode}
-            />
-          </g>
-
-          {/* Zone 03: Gateway Arch & Follow-up Pavilion */}
-          <g
-            onClick={() => setActiveZoneId("followup")}
-            className={`${styles.zoneGroup} ${
-              activeZoneId === "followup" ? styles.zoneGroupActive : ""
-            }`}
-          >
-            <rect
-              x="248"
-              y="30"
-              width="96"
-              height="68"
-              rx="1"
-              pathLength={100}
-              className={`${styles.zoneStroke} ${styles.drawDelay3}`}
-            />
-            <path
-              d="M276 98 V56 A20 20 0 0 1 316 56 V98"
-              pathLength={100}
-              className={`${styles.zoneStroke} ${styles.drawDelay4}`}
-            />
-            <line x1="258" y1="42" x2="334" y2="42" className={styles.zoneAccent} />
-            <circle cx="296" cy="30" r="6" className={styles.zonePulseRing} />
-            <circle
-              cx="296"
-              cy="30"
-              r={activeZoneId === "followup" ? 3.5 : 2.5}
-              className={styles.zoneNode}
-            />
-          </g>
-        </svg>
+    <div className={styles.artRoot} dir={isArabic ? "rtl" : "ltr"}>
+      {SECTIONS.map((section, index) => (
+        <div key={section.id} id={`${id}-panel-${section.id}`} role="tabpanel" aria-labelledby={`${id}-tab-${section.id}`} hidden={activeIndex !== index} tabIndex={0} className={styles.panel}>
+          {section.id === "discover" ? (
+            <>
+              <ul className={styles.cardList} aria-label={isArabic ? "نماذج عقارية" : "Property examples"}>
+                {PROPERTIES.map(property => (
+                  <li key={property.en} className={styles.propertyCard}>
+                    <Image src={property.image} width={76} height={68} sizes="76px" alt="" className={styles.thumbnail} />
+                    <div className={styles.propertyDetails}>
+                      <h3>{isArabic ? property.ar : property.en}</h3>
+                      <ul className={styles.specs}>
+                        <li>{property.rooms} {isArabic ? "غرف" : "beds"}</li>
+                        <li>{property.baths} {isArabic ? "حمامات" : "baths"}</li>
+                        <li>{property.area} {isArabic ? "م²" : "m²"}</li>
+                      </ul>
+                    </div>
+                    <p className={styles.price}><bdi>{property.price}</bdi> <span>{isArabic ? "ر.س" : "SAR"}</span></p>
+                  </li>
+                ))}
+              </ul>
+              <p className={styles.exampleNote}>{isArabic ? "العقارات والأسعار أمثلة توضيحية." : "Properties and prices are illustrative examples."}</p>
+            </>
+          ) : (
+            <ul className={styles.cardList}>
+              {(section.id === "services" ? SERVICES : FOLLOWUP).map((item, itemIndex) => (
+                <li key={item.en} className={styles.infoCard}>
+                  <span className={styles.iconTile}><item.icon size={24} aria-hidden="true" /></span>
+                  <div className={styles.propertyDetails}>
+                    <h3>{isArabic ? item.ar : item.en}</h3>
+                    <p>{isArabic ? item.detailAr : item.detailEn}</p>
+                  </div>
+                  <span className={styles.stepNumber} aria-hidden="true">0{itemIndex + 1}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+      <div role="tablist" aria-label={isArabic ? "أقسام الاستعراض" : "Explore the platform"} className={styles.tabList} onKeyDown={handleKeyDown}>
+        {SECTIONS.map((section, index) => (
+          <button key={section.id} id={`${id}-tab-${section.id}`} type="button" role="tab" data-tab-index={index} aria-selected={activeIndex === index} aria-controls={`${id}-panel-${section.id}`} tabIndex={activeIndex === index ? 0 : -1} onClick={() => setActiveIndex(index)} className={`${styles.tabButton} ${activeIndex === index ? styles.tabActive : ""}`}>
+            <span className={styles.tabIndex} dir="ltr">{section.index}</span>
+            <span>{isArabic ? section.ar : section.en}</span>
+          </button>
+        ))}
       </div>
-
-      <div
-        className={styles.hotspotRow}
-        role="group"
-        aria-label={isArabic ? "نقاط استكشاف المنصة" : "Platform exploration hotspots"}
-      >
-        {COURTYARD_ZONES.map((zone) => {
-          const isActive = zone.id === activeZoneId;
-          return (
-            <button
-              key={zone.id}
-              type="button"
-              aria-pressed={isActive}
-              onClick={() => setActiveZoneId(zone.id)}
-              className={`${styles.hotspotBtn} ${isActive ? styles.hotspotBtnActive : ""}`}
-            >
-              <span className={styles.hotspotIndex} dir="ltr">
-                {zone.index}
-              </span>
-              <span>{isArabic ? zone.labelAr : zone.labelEn}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <p className={styles.caption} aria-live="polite">
-        {isArabic ? activeZone.captionAr : activeZone.captionEn}
-      </p>
+      <p className={styles.caption} aria-live="polite">{isArabic ? SECTIONS[activeIndex].captionAr : SECTIONS[activeIndex].captionEn}</p>
     </div>
   );
 }

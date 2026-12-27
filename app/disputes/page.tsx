@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorkspaceAccess } from "@/hooks/useWorkspaceAccess";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { legalServicesApi, LegalDispute } from "@/lib/legal-services";
@@ -32,7 +33,6 @@ import {
   getDisputeStatusConfig,
   getDisputeText,
 } from "@/lib/redesign-chat10-disputes";
-import { canAccessDepartment } from "@/lib/redesign-department-navigation";
 
 export default function DisputesPage() {
   const router = useRouter();
@@ -46,26 +46,7 @@ export default function DisputesPage() {
   const { isOpen, message, isAdmin } = useSectionGuard("disputes");
   const reqIdRef = useRef(0);
 
-  // Authentication & Role Check
-  useEffect(() => {
-    try {
-      const storedUser = localStorage.getItem("user");
-      if (!storedUser) {
-        router.replace("/login");
-        return;
-      }
-      const user = JSON.parse(storedUser);
-      const isAllowedRole = ["admin", "legal", "legal_admin", "viewer"].includes(user?.role);
-      const hasLegalGrant = canAccessDepartment(user, "legal");
-
-      if (!isAllowedRole && !hasLegalGrant) {
-        router.push("/");
-      }
-    } catch {
-      router.replace("/login");
-    }
-  }, [router]);
-
+  const { allowed } = useWorkspaceAccess("legal");
   // Fetch disputes with recoverable error handling and race-condition prevention
   const fetchDisputes = useCallback(async () => {
     const currentId = ++reqIdRef.current;
@@ -93,8 +74,8 @@ export default function DisputesPage() {
   }, [language, t]);
 
   useEffect(() => {
-    fetchDisputes();
-  }, [fetchDisputes]);
+    if (allowed) fetchDisputes();
+  }, [fetchDisputes, allowed]);
 
   const filtered = filterDisputes(disputes, searchTerm);
 
@@ -108,6 +89,7 @@ export default function DisputesPage() {
     setSelectedDispute(null);
   };
 
+  if (!allowed) return null;
   if (!isOpen) {
     return (
       <ComingSoonOverlay

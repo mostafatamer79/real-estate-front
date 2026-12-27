@@ -5,7 +5,7 @@ import Header from "@/app/src/components/Header";
 
 export function SiteHeader() {
   const path = usePathname();
-  if (path === "/") return null;
+  if (path === "/" || path === "/login" || path === "/verify-otp") return null;
   return <Header />;
 }
 

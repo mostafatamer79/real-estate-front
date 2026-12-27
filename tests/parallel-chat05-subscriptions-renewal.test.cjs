@@ -76,8 +76,9 @@ test('subscriptions/new page offers ready packages with server pricing and scope
   assert.match(newPageSource, /className=\{styles\.packageGrid\}/);
   assert.match(newPageSource, /className=\{styles\.quoteSection\}/);
 
-  // Real architectural artwork
-  assert.match(newPageSource, /\/artworks\/chat05-subscriptions-arch\.svg/);
+  // Public package choices are scoped to the current account.
+  assert.match(newPageSource, /eligiblePackages\(activePkgs, eligibility\.value\.data\)/);
+  assert.match(newPageSource, /subscriptionDestination\(response\.data\)/);
 
   // Production helper usage
   assert.match(newPageSource, /getPackagePrice\(selectedPackage, subscriptionType\)/);

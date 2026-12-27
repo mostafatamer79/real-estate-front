@@ -9,7 +9,10 @@ const footer = fs.readFileSync(
 );
 
 test('mobile footer exposes desktop-style contact details', () => {
-  assert.match(footer, /className="mobile-contact-block/);
+  const css = fs.readFileSync(path.join(__dirname, '..', 'app/src/components/footer.module.css'), 'utf8');
+  assert.match(footer, /className=\{styles\.grid\}/);
+  assert.match(css, /@media \(max-width: 479px\)\s*\{\s*\.grid\s*\{\s*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(footer, /href={`tel:\$\{settings\.contactPhone\}`}/);
   assert.match(footer, /\{t\("footer\.contact"\)\}/);
   assert.match(footer, /href={`mailto:\$\{settings\.contactEmail\}`}/);
   assert.match(footer, /settings\.contactTwitter/);

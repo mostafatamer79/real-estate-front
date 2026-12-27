@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useTransition, Suspense } from 'react';
+import { useWorkspaceAccess } from "@/hooks/useWorkspaceAccess";
+import React, { useState, useCallback, useTransition, Suspense } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -26,7 +27,6 @@ import ServiceRequestsTable from '@/components/shared/ServiceRequestsTable';
 import {
   MarketingTab,
   isValidMarketingTab,
-  canUserAccessMarketing
 } from '@/lib/redesign-chat09-financial-marketing';
 
 import styles from './marketing-standalone.module.css';
@@ -50,23 +50,7 @@ export default function MarketingStandalone({
   const [activeTab, setActiveTab] = useState<MarketingTab>(initialActive);
   const { isOpen, message, isAdmin } = useSectionGuard('marketing');
 
-  // Verify authorization
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem('user');
-      if (stored) {
-        const user = JSON.parse(stored);
-        if (!canUserAccessMarketing(user)) {
-          router.push('/');
-        }
-      } else {
-        router.replace('/login');
-      }
-    } catch {
-      router.replace('/login');
-    }
-  }, [router]);
-
+  const { allowed } = useWorkspaceAccess("marketing");
   // Handle tab change with deep linking support
   const handleTabChange = useCallback((newTab: string) => {
     if (isValidMarketingTab(newTab)) {
@@ -81,6 +65,7 @@ export default function MarketingStandalone({
     }
   }, [embedded]);
 
+  if (!allowed) return null;
   if (!isOpen) {
     return (
       <ComingSoonOverlay

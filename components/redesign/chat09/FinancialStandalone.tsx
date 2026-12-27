@@ -1,5 +1,7 @@
 "use client";
+import CompanyFinance from "@/components/financial/CompanyFinance";
 
+import { useWorkspaceAccess } from "@/hooks/useWorkspaceAccess";
 import React, { useState, useEffect, useCallback, useTransition } from 'react';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -36,7 +38,6 @@ import {
   FinancialTab,
   FinancialWorkspaceSummaryData,
   isValidFinancialTab,
-  canUserAccessFinancial,
   resolveFinancialSummaryState,
   extractFinancialKpis,
   formatFinancialAmount,
@@ -68,23 +69,7 @@ export default function FinancialStandalone({
   const [activeTab, setActiveTab] = useState<FinancialTab>(initialActive);
   const { isOpen, message, isAdmin } = useSectionGuard('financial');
 
-  // Verify authorization
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem('user');
-      if (stored) {
-        const user = JSON.parse(stored);
-        if (!canUserAccessFinancial(user)) {
-          router.push('/');
-        }
-      } else {
-        router.replace('/login');
-      }
-    } catch {
-      router.replace('/login');
-    }
-  }, [router]);
-
+  const { allowed, propertyAccount } = useWorkspaceAccess("finance");
   // Handle tab change with deep linking support
   const handleTabChange = useCallback((newTab: string) => {
     if (isValidFinancialTab(newTab)) {
@@ -99,6 +84,8 @@ export default function FinancialStandalone({
     }
   }, [embedded]);
 
+  const FinanceView = isAdmin ? CompanyFinance : React.Fragment;
+  if (!allowed) return null;
   if (!isOpen) {
     return (
       <ComingSoonOverlay
@@ -172,7 +159,8 @@ export default function FinancialStandalone({
 
       {/* Main Body with Tabs */}
       <div className={embedded ? '' : 'max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8'}>
-        <SegmentedTabs value={activeTab} onValueChange={handleTabChange} className={styles.tabsContainer}>
+        <FinanceView>
+        <SegmentedTabs value={propertyAccount && activeTab === "service_requests" ? "dashboard" : activeTab} onValueChange={handleTabChange} className={styles.tabsContainer}>
           <div className={styles.tabsScroll}>
             <SegmentedList className={`${styles.tabsList} financial-tabs-list`}>
               <SegmentedTrigger value="dashboard" className={styles.tabTrigger}>
@@ -207,10 +195,10 @@ export default function FinancialStandalone({
                 <ShieldCheck className="w-4 h-4" />
                 <span>{t('fin.tab.settlements') || (isRtl ? 'التسويات' : 'Settlements')}</span>
               </SegmentedTrigger>
-              <SegmentedTrigger value="service_requests" className={styles.tabTrigger}>
+              {!propertyAccount && <SegmentedTrigger value="service_requests" className={styles.tabTrigger}>
                 <Briefcase className="w-4 h-4" />
                 <span>{t('fin.tab.service_requests') || (isRtl ? 'طلبات الخدمات' : 'Service Requests')}</span>
-              </SegmentedTrigger>
+              </SegmentedTrigger>}
             </SegmentedList>
           </div>
 
@@ -296,16 +284,17 @@ export default function FinancialStandalone({
                   </div>
                 </TabsContent>
 
-                <TabsContent value="service_requests" className="m-0 focus-visible:outline-none">
+                {!propertyAccount && <TabsContent value="service_requests" className="m-0 focus-visible:outline-none">
                   <ServiceRequestsTable
                     title={t('fin.tab.service_requests') || (isRtl ? 'طلبات الخدمات المالية' : 'Financial Service Requests')}
                     subtitle={t('fin.transactions.desc') || (isRtl ? 'سجل العمليات والطلبات المقدمة عبر الأقسام' : 'Record of operations and requests')}
                   />
-                </TabsContent>
+                </TabsContent>}
               </motion.div>
             </AnimatePresence>
           </div>
         </SegmentedTabs>
+        </FinanceView>
       </div>
 
       {!embedded && (

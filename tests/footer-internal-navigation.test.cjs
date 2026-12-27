@@ -5,13 +5,19 @@ const { join } = require("node:path");
 
 const projectRoot = join(__dirname, "..");
 
-test("footer restores its previous appearance and keeps contacts with QR only", () => {
+test("footer uses the responsive theme, verification QR and published platform links", () => {
   const footer = readFileSync(join(projectRoot, "app/src/components/Footer.tsx"), "utf8");
 
-  assert.match(footer, /border-slate-800 bg-slate-950 text-white/);
+  const css = readFileSync(join(projectRoot, "app/src/components/footer.module.css"), "utf8");
+  assert.match(footer, /className=\{styles\.footer\}/);
+  assert.match(css, /\.footer\s*\{[^}]*background:[^}]*color: var\(--foreground\)[^}]*border-top:/);
+  for (const path of ["/offers", "/complaints", "/info?tab=usage", "/info?tab=intellectual-property"]) {
+    assert.ok(footer.includes('href: "' + path + '"'), path);
+  }
+  assert.match(footer, /showInfo && policyKeys\.includes\(link\.policy\)/);
   assert.doesNotMatch(footer, /t\("footer\.contact_us"\)/);
   assert.doesNotMatch(footer, /Mobile Contact Strip/);
-  assert.match(footer, /mobile-contact-block/);
+  assert.match(footer, /className=\{styles\.qrWrap\}/);
   assert.match(footer, /<VerificationQr \/>/);
 });
 

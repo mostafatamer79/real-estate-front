@@ -1,9 +1,9 @@
 "use client";
+import { useWorkspaceAccess } from "@/hooks/useWorkspaceAccess";
 import MobileAppHeader from "@/app/src/components/MobileAppHeader";
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { TabsContent } from '@/components/ui/tabs';
 import { SegmentedTabs, SegmentedList, SegmentedTrigger } from "@/components/ui/mobile-tabs";
 import { 
@@ -23,37 +23,22 @@ import AdsPromotionSection from '@/components/marketing/AdsPromotionSection';
 import WorkflowSection from '@/components/marketing/WorkflowSection';
 
 export default function MarketingPage({ embedded = false }: { embedded?: boolean } = {}) {
-    const router = useRouter();
     const [activeTab, setActiveTab] = useState("advertising");
     const { t, language } = useLanguage();
     const { isOpen, message, isAdmin } = useSectionGuard('marketing');
 
-    useEffect(() => {
-        const storedUser = localStorage.getItem('user');
-        if (storedUser) {
-            const user = JSON.parse(storedUser);
-            // Allow admin, marketing roles, and managers or anyone with the marketing department
-            const hasPerm = user.departmentPermissions?.marketing && user.departmentPermissions.marketing !== 'none';
-            const isMarketingRelated = ['admin', 'marketing', 'marketing_admin', 'viewer', 'manager'].includes(user.role) || 
-                                      (user.departments && user.departments.some((d: string) => d.toLowerCase() === 'marketing')) ||
-                                      hasPerm;
-            
-            if (!isMarketingRelated) {
-                router.push('/');
-            }
-        } else {
-            router.replace('/login');
-        }
-    }, [router]);
+    const { allowed } = useWorkspaceAccess("marketing");
 
 
 
+
+    if (!allowed) return null;
     if (!isOpen) {
         return <ComingSoonOverlay sectionName={t('action.marketing') || 'التسويق'} message={message} isAdmin={isAdmin} />;
     }
 
     return (
-        <div className={`calm-page calm-screen ${embedded ? '' : 'min-h-screen bg-muted/50 pb-12 overflow-x-hidden'}`} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+        <div data-marketing-workspace className={`calm-page calm-screen ${embedded ? '' : 'min-h-screen bg-muted/50 pb-12 overflow-x-hidden'}`} dir={language === 'ar' ? 'rtl' : 'ltr'}>
             {!embedded && <MobileAppHeader theme="light" title={t('action.marketing') || 'التسويق'} />}
             {/* Optimized Premium Header - GLASSMORPHISM */}
             {!embedded && (

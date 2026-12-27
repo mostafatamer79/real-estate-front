@@ -50,7 +50,7 @@
   position: relative;
   width: 100%;
   min-height: 100dvh;
-  background-color: var(--cl-bg);
+  background-color: transparent;
   color: var(--cl-text-main);
   padding-bottom: 3.5rem;
   box-sizing: border-box;
@@ -1170,3 +1170,5 @@
     font-size: 1rem;
   }
 }
+
+.navBar:dir(rtl) > .backButton { order: -1; }

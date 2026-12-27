@@ -1,5 +1,9 @@
 "use client";
 
+import { toast } from "sonner";
+import { policyGroups, type PolicyTab } from "@/lib/policy-content";
+import { IP_KEY } from "@/lib/default-info-content";
+import { IntellectualProperty } from "@/components/PolicyDocument";
 import React, { useEffect, useMemo, useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 import { infoContentApi, type InfoBlock, type InfoTab } from "@/lib/api";
@@ -12,8 +16,14 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog-provider";
 import { GripVertical, Plus, RefreshCcw, Trash2, Pencil, ChevronUp, ChevronDown, Scale, FileText, CheckCircle2 } from "lucide-react";
 
+const sectionTitles: Record<string, [string, string]> = {
+  terms: ["الشروط والأحكام", "Terms and conditions"],
+  usage: ["بنود الاستخدام", "Usage articles"],
+  privacy: ["بنود الخصوصية", "Privacy articles"],
+  [IP_KEY]: ["سياسة الملكية الفكرية", "Intellectual property policy"],
+};
+
 type ConfirmState =
-  | { type: "deleteTab"; id: string; title: string; desc: string }
   | { type: "deleteBlock"; id: string; title: string; desc: string }
   | null;
 
@@ -29,18 +39,14 @@ export default function AdminInfoContentPage() {
 
   const [selectedTabId, setSelectedTabId] = useState<string | null>(null);
 
-  // Tab form
-  const [editingTabId, setEditingTabId] = useState<string | null>(null);
-  const [tabForm, setTabForm] = useState({ key: "", titleAr: "", titleEn: "", sortOrder: 0 });
-  const [savingTab, setSavingTab] = useState(false);
+  const [savingVisibility, setSavingVisibility] = useState(false);
 
   // Block form
   const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
   const [blockForm, setBlockForm] = useState({ labelAr: "", labelEn: "", textAr: "", textEn: "", sortOrder: 0 });
   const [savingBlock, setSavingBlock] = useState(false);
 
-  // DnD
-  const [dragTabId, setDragTabId] = useState<string | null>(null);
+  const editorRef = React.useRef<HTMLFieldSetElement>(null);
   const [dragBlockId, setDragBlockId] = useState<string | null>(null);
 
   const [confirm, setConfirm] = useState<ConfirmState>(null);
@@ -49,15 +55,14 @@ export default function AdminInfoContentPage() {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const res = await infoContentApi.getAll();
-      const nextTabs = Array.isArray(res.data?.tabs) ? res.data.tabs : [];
-      const nextBlocks = Array.isArray(res.data?.blocks) ? res.data.blocks : [];
+      const { data } = await infoContentApi.getAdmin();
+      const nextTabs = data.tabs.filter(tab => Object.hasOwn(sectionTitles, tab.key));
       setTabs(nextTabs);
-      setBlocks(nextBlocks);
-      if (!selectedTabId && nextTabs.length > 0) setSelectedTabId(nextTabs[0].id);
-      if (selectedTabId && !nextTabs.some((t) => t.id === selectedTabId)) {
-        setSelectedTabId(nextTabs[0]?.id ?? null);
-      }
+      setBlocks(data.blocks);
+      setSelectedTabId(current => nextTabs.some(tab => tab.id === current) ? current :
+        nextTabs.find(tab => tab.key === "terms")?.id ?? nextTabs[0]?.id ?? null);
+    } catch {
+      toast.error(isRtl ? "تعذر تحميل بنود السياسات" : "Could not load policy articles");
     } finally {
       setLoading(false);
     }
@@ -68,10 +73,6 @@ export default function AdminInfoContentPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const resetTabForm = () => {
-    setEditingTabId(null);
-    setTabForm({ key: "", titleAr: "", titleEn: "", sortOrder: 0 });
-  };
   const resetBlockForm = () => {
     setEditingBlockId(null);
     setBlockForm({ labelAr: "", labelEn: "", textAr: "", textEn: "", sortOrder: 0 });
@@ -92,52 +93,84 @@ export default function AdminInfoContentPage() {
   };
 
   const selectedTab = tabs.find((t) => t.id === selectedTabId) || null;
+  const sectionTitle = selectedTab ? sectionTitles[selectedTab.key][isRtl ? 0 : 1] : "";
+  const allHidden = tabs.every(tab => tab.isVisible === false);
   const blocksForTab = useMemo(() => blocks.filter((b) => b.tabId === selectedTabId).slice().sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)), [blocks, selectedTabId]);
 
-  const startEditTab = (tab: InfoTab) => {
-    setEditingTabId(tab.id);
-    setTabForm({ key: tab.key, titleAr: tab.titleAr, titleEn: tab.titleEn, sortOrder: tab.sortOrder ?? 0 });
+  const editLabel = isRtl ? "تعديل المحتوى" : "Edit content";
+  const editingBlock = blocksForTab.find(block => block.id === editingBlockId);
+  const canLeaveEditor = async () => {
+    if (savingBlock) return false;
+    const fields = ["labelAr", "labelEn", "textAr", "textEn"] as const;
+    if (fields.every(key => blockForm[key] === (editingBlock?.[key] ?? ""))) return true;
+    return confirmDialog({
+      title: isRtl ? "تجاهل التعديلات غير المحفوظة؟" : "Discard unsaved changes?",
+      confirmLabel: isRtl ? "تجاهل التعديلات" : "Discard changes",
+      cancelLabel: isRtl ? "متابعة التعديل" : "Keep editing",
+    });
   };
+
+  const selectSection = async (key: string) => {
+    const tab = tabs.find(item => item.key === key);
+    if (!tab || tab.id === selectedTabId || !(await canLeaveEditor())) return;
+    resetBlockForm();
+    setSelectedTabId(tab.id);
+    if (key === IP_KEY) {
+      const first = blocks.find(block => block.tabId === tab.id);
+      if (first) startEditBlock(first);
+    }
+  };
+
+  const setVisibility = async (target: PolicyTab["key"] | "all", visible: boolean) => {
+    if (savingVisibility) return;
+    setSavingVisibility(true);
+    try {
+      await infoContentApi.setVisibility(target, visible);
+      const group = policyGroups.find(item => item.key === target);
+      setTabs(current => current.map(tab => !group || group.sources.some(key => key === tab.key)
+        ? { ...tab, isVisible: visible } : tab));
+      toast.success(isRtl ? "تم تحديث الظهور" : "Visibility updated");
+    } catch {
+      toast.error(isRtl ? "تعذر تحديث الظهور" : "Could not update visibility");
+    } finally {
+      setSavingVisibility(false);
+    }
+  };
+
   const startEditBlock = (block: InfoBlock) => {
     setEditingBlockId(block.id);
     setBlockForm({ labelAr: block.labelAr, labelEn: block.labelEn, textAr: block.textAr, textEn: block.textEn, sortOrder: block.sortOrder ?? 0 });
   };
 
-  const submitTab = async () => {
-    setSavingTab(true);
-    try {
-      if (editingTabId) await infoContentApi.updateTab(editingTabId, tabForm);
-      else {
-        const res = await infoContentApi.createTab({ ...tabForm, sortOrder: nextSortOrder(tabs) });
-        setSelectedTabId(res.data?.id ?? selectedTabId);
-      }
-      await loadAll();
-      resetTabForm();
-    } finally {
-      setSavingTab(false);
+  const openEditor = async (block?: InfoBlock) => {
+    if (block?.id !== editingBlockId) {
+      if (!(await canLeaveEditor())) return;
+      if (block) startEditBlock(block);
+      else resetBlockForm();
     }
+    requestAnimationFrame(() => {
+      const editor = editorRef.current;
+      editor?.scrollIntoView({ block: "start" });
+      editor?.querySelector<HTMLElement>(block ? (isRtl ? "#content-ar" : "#content-en") : "input")?.focus({ preventScroll: true });
+    });
   };
 
   const submitBlock = async () => {
-    if (!selectedTabId) return;
+    if (!selectedTabId || savingBlock || (editingBlockId && !editingBlock)) return;
     setSavingBlock(true);
     try {
-      if (editingBlockId) await infoContentApi.updateBlock(editingBlockId, { ...blockForm, tabId: selectedTabId } as any);
-      else await infoContentApi.createBlock({ ...blockForm, tabId: selectedTabId, sortOrder: nextSortOrder(blocksForTab) } as any);
+      if (editingBlockId) {
+        const { labelAr, labelEn, textAr, textEn } = blockForm;
+        await infoContentApi.updateBlock(editingBlockId, { labelAr, labelEn, textAr, textEn });
+      }
+      else await infoContentApi.createBlock({ ...blockForm, tabId: selectedTabId, sortOrder: nextSortOrder(blocksForTab) });
       await loadAll();
       resetBlockForm();
+      toast.success(isRtl ? "تم حفظ البند" : "Article saved");
+    } catch {
+      toast.error(isRtl ? "تعذر تأكيد الحفظ. راجع المحتوى وحاول مجددًا." : "Could not confirm the save. Check the content and try again.");
     } finally {
       setSavingBlock(false);
-    }
-  };
-
-  const persistTabOrder = async (next: InfoTab[]) => {
-    setTabs(next);
-    try {
-      await infoContentApi.reorderTabs(next.map((t) => t.id));
-      await loadAll();
-    } catch {
-      await loadAll();
     }
   };
 
@@ -165,7 +198,6 @@ export default function AdminInfoContentPage() {
     if (!ok) return;
     await infoContentApi.resetDefaults();
     await loadAll();
-    resetTabForm();
     resetBlockForm();
   };
 
@@ -173,12 +205,11 @@ export default function AdminInfoContentPage() {
     if (!confirm) return;
     setConfirmLoading(true);
     try {
-      if (confirm.type === "deleteTab") await infoContentApi.deleteTab(confirm.id);
-      if (confirm.type === "deleteBlock") await infoContentApi.deleteBlock(confirm.id);
+      await infoContentApi.deleteBlock(confirm.id);
       await loadAll();
-      if (confirm.type === "deleteTab" && selectedTabId === confirm.id) setSelectedTabId(null);
-      if (confirm.type === "deleteBlock" && editingBlockId === confirm.id) resetBlockForm();
-      if (confirm.type === "deleteTab" && editingTabId === confirm.id) resetTabForm();
+      if (editingBlockId === confirm.id) resetBlockForm();
+    } catch {
+      toast.error(isRtl ? "تعذر حذف البند" : "Could not delete article");
     } finally {
       setConfirmLoading(false);
       setConfirm(null);
@@ -208,116 +239,102 @@ export default function AdminInfoContentPage() {
       </div>
 
       <div className="space-y-6">
-        {/* Horizontal Tabs Area */}
-        <Card className="border">
-          <CardContent className="p-4 sm:p-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-              <div className="font-black text-slate-950">{t("admin.info_content.tabs") || (isRtl ? "التبويبات المتاحة" : "Available Tabs")}</div>
-              <div className="flex items-center gap-2">
-                <Button type="button" className="h-9 rounded-xl bg-card dark:bg-slate-900 hover:bg-black text-foreground dark:text-white text-[10px] font-black uppercase tracking-widest" onClick={() => { resetTabForm(); setSelectedTabId(null); }}>
-                  {t("admin.info_content.addTab") || (isRtl ? "إضافة تبويب جديد" : "Add New Tab")}
-                  <Plus className="w-4 h-4 ml-2" />
+        {tabs.length > 0 && (
+          <Card className="border">
+            <CardContent className="p-4 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-black">{isRtl ? "ظهور السياسات" : "Policy visibility"}</h2>
+                <Button type="button" variant="outline" disabled={loading || savingVisibility}
+                  onClick={() => setVisibility("all", allHidden)}>
+                  {allHidden ? (isRtl ? "إظهار جميع التبويبات" : "Show all tabs")
+                    : (isRtl ? "إخفاء صندوق السياسات بالكامل" : "Hide the entire policy box")}
                 </Button>
               </div>
-            </div>
-
-            {/* Horizontal Scrollable Tabs */}
-            <div className="flex overflow-x-auto custom-scrollbar pb-2 gap-2">
-              {tabs.map((tab, idx) => {
-                const active = tab.id === selectedTabId;
-                return (
-                  <div
-                    key={tab.id}
-                    onClick={() => { setSelectedTabId(tab.id); resetTabForm(); }}
-                    className={`shrink-0 cursor-pointer transition-all rounded-xl border ${active ? "border-border dark:border-slate-900 bg-card dark:bg-slate-900 text-foreground dark:text-white shadow-md" : "border bg-card text-slate-600 hover:border-slate-300"} p-3 flex items-center gap-3 min-w-[200px]`}
-                  >
-                    <div className="flex-1">
-                      <div className={`text-sm font-black ${active ? "text-foreground dark:text-white" : "text-slate-950"}`}>{isRtl ? tab.titleAr : tab.titleEn}</div>
-                      <div className={`text-[10px] font-black uppercase tracking-widest ${active ? "text-muted-foreground dark:text-slate-400" : "text-muted-foreground dark:text-slate-500"}`}>
-                        key: {tab.key}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                      <Button type="button" variant="ghost" className={`h-8 w-8 p-0 rounded-lg ${active ? "text-muted-foreground dark:text-slate-300 hover:text-foreground hover:dark:text-white hover:bg-muted hover:dark:bg-card/10" : "text-muted-foreground dark:text-slate-400 hover:text-slate-900"}`} onClick={() => startEditTab(tab)} title={isRtl ? "تعديل" : "Edit"}>
-                        <Pencil className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className={`h-8 w-8 p-0 rounded-lg ${active ? "text-red-400 hover:text-red-300 hover:bg-red-500/10" : "text-muted-foreground dark:text-slate-400 hover:text-red-600 hover:bg-red-50"}`}
-                        onClick={() =>
-                          setConfirm({
-                            type: "deleteTab",
-                            id: tab.id,
-                            title: t("admin.info_content.confirmDeleteTabTitle") || (isRtl ? "حذف التبويب" : "Delete tab"),
-                            desc: t("admin.info_content.confirmDeleteTabDesc") || (isRtl ? "سيتم حذف التبويب وجميع العناصر بداخله." : "This will delete the tab and all blocks inside it."),
-                          })
-                        }
-                        title={isRtl ? "حذف" : "Delete"}
-                      >
-                        <Trash2 className="w-4 h-4" />
+              <div className="grid gap-3 md:grid-cols-2">
+                {policyGroups.map(group => {
+                  const active = group.sources.some(key => key === selectedTab?.key);
+                  const visible = tabs.some(tab => group.sources.some(key => key === tab.key) && tab.isVisible !== false);
+                  const label = isRtl ? group.titleAr : group.titleEn;
+                  return (
+                    <div key={group.key} className={`flex items-center gap-2 rounded-xl border p-3 ${active ? "border-foreground bg-muted" : ""}`}>
+                      <button type="button" className="flex-1 text-start font-bold py-2" aria-pressed={active}
+                        onClick={() => selectSection(group.key)}>{label}</button>
+                      <Button type="button" variant="outline" size="sm" disabled={loading || savingVisibility}
+                        onClick={() => setVisibility(group.key, !visible)}>
+                        {visible ? (isRtl ? "إخفاء" : "Hide") : (isRtl ? "إظهار" : "Show")}
+                        <span className="sr-only">{label}</span>
                       </Button>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Tab Form (shown if editing a tab or adding a new tab) */}
-            {(!selectedTabId || editingTabId) && (
-              <div className="calm-panel mt-4 p-4 border border rounded-xl bg-muted">
-                <div className="text-sm font-black text-slate-800 mb-3">
-                  {editingTabId ? (t("admin.info_content.editTab") || (isRtl ? "تعديل تبويب" : "Edit tab")) : (t("admin.info_content.addTab") || (isRtl ? "إضافة تبويب" : "Add tab"))}
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-black text-muted-foreground dark:text-slate-500">Key (Identifier)</Label>
-                    <Input value={tabForm.key} onChange={(e) => setTabForm((p) => ({ ...p, key: e.target.value }))} dir="ltr" className="bg-card" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-black text-muted-foreground dark:text-slate-500">Title (AR)</Label>
-                    <Input value={tabForm.titleAr} onChange={(e) => setTabForm((p) => ({ ...p, titleAr: e.target.value }))} className="bg-card" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-black text-muted-foreground dark:text-slate-500">Title (EN)</Label>
-                    <Input value={tabForm.titleEn} onChange={(e) => setTabForm((p) => ({ ...p, titleEn: e.target.value }))} dir="ltr" className="bg-card" />
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button type="button" className="h-9 rounded-xl bg-card dark:bg-slate-900 hover:bg-black text-foreground dark:text-white text-[10px] font-black uppercase tracking-widest" onClick={submitTab} disabled={savingTab || !tabForm.key.trim() || !tabForm.titleAr.trim() || !tabForm.titleEn.trim()}>
-                    {savingTab ? (t("common.loading") || (isRtl ? "جارٍ الحفظ..." : "Saving...")) : editingTabId ? (t("common.update") || (isRtl ? "تحديث التبويب" : "Update Tab")) : (t("common.add") || (isRtl ? "حفظ التبويب" : "Save Tab"))}
-                  </Button>
-                  <Button type="button" variant="outline" className="h-9 rounded-xl text-[10px] font-black uppercase tracking-widest bg-card" onClick={() => { resetTabForm(); if (!editingTabId && tabs.length > 0) setSelectedTabId(tabs[0].id); }}>
-                    {t("common.cancel") || (isRtl ? "إلغاء" : "Cancel")}
-                  </Button>
-                </div>
+                  );
+                })}
               </div>
-            )}
-          </CardContent>
-        </Card>
+              {selectedTab && selectedTab.key !== IP_KEY && (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">
+                    {isRtl ? "تظهر بنود الاستخدام والخصوصية معًا تحت سياسة الخصوصية والاستخدام." :
+                      "Usage and privacy articles appear together under Privacy and usage policy."}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {policyGroups[0].sources.map(key => (
+                      <Button key={key} type="button" variant={selectedTab.key === key ? "default" : "outline"}
+                        aria-pressed={selectedTab.key === key} onClick={() => selectSection(key)}>
+                        {sectionTitles[key][isRtl ? 0 : 1]}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {/* Tab Focus: Editor & Preview */}
-        {selectedTabId && !editingTabId && selectedTab && (
+        {selectedTabId && selectedTab && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-start">
             {/* Left: Editor (Blocks List + Form) */}
             <Card className="border">
               <CardContent className="p-4 sm:p-6 space-y-6">
-                <div className="flex items-center justify-between">
-                  <div className="font-black text-slate-950 text-lg">
-                    {isRtl ? "إدارة بنود " : "Manage "}{isRtl ? selectedTab.titleAr : selectedTab.titleEn}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="font-black text-lg">
+                    {isRtl ? "إدارة بنود " : "Manage "}{sectionTitle}
+                  </h2>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" className="rounded-xl bg-[#205a89] text-white hover:bg-[#153f62]"
+                      disabled={savingBlock || !blocksForTab.length} onClick={() => openEditor(editingBlock ?? blocksForTab[0])}>
+                      <Pencil />{editLabel}
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" className="rounded-xl" disabled={savingBlock} onClick={() => openEditor()}>
+                      <Plus />{isRtl ? "عنصر جديد" : "New Block"}
+                    </Button>
                   </div>
-                  <Button type="button" variant="outline" className="h-9 rounded-xl text-[10px] font-black uppercase tracking-widest" onClick={resetBlockForm}>
-                    <Plus className="w-3 h-3 ml-1" />
-                    {isRtl ? "عنصر جديد" : "New Block"}
-                  </Button>
                 </div>
 
-                {/* Block Form */}
-                <div className="calm-panel p-4 border border rounded-xl bg-muted space-y-4">
-                  <div className="text-sm font-black text-slate-800">
-                    {editingBlockId ? (isRtl ? "تعديل البند" : "Edit Block") : (isRtl ? "إضافة بند جديد" : "Add New Block")}
+                {selectedTab.key === IP_KEY && (
+                  <div className="space-y-2 rounded-xl bg-muted p-4 text-sm leading-6">
+                    <p>{isRtl ? "اكتب كل التزام في سطر مستقل يبدأ برقمه ونقطة. يظهر النص في تبويب الملكية الفكرية فقط." : "Start each numbered clause on a new line with a number and a period. Changes appear only in the intellectual property tab."}</p>
+                    <a href="/info?tab=intellectual-property" target="_blank" rel="noopener noreferrer" className="underline">
+                      {isRtl ? "عرض السياسة المنشورة" : "View published policy"}
+                    </a>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                )}
+                {/* Block Form */}
+                <fieldset ref={editorRef} disabled={savingBlock} className="calm-panel min-w-0 scroll-mt-24 p-4 border rounded-xl bg-muted space-y-4">
+                  <div className="text-sm font-black">
+                    {editingBlockId ? editLabel : (isRtl ? "إضافة بند جديد" : "Add New Block")}
+                  </div>
+                  {blocksForTab.length > 1 && (
+                    <label className="block space-y-2 text-sm font-bold">
+                      <span>{isRtl ? "اختر البند للتعديل" : "Choose an article to edit"}</span>
+                      <select className="block w-full min-w-0 rounded-lg border bg-card p-2 text-sm"
+                        value={editingBlockId ?? ""} onChange={e => openEditor(blocksForTab.find(b => b.id === e.target.value))}>
+                        <option value="" disabled>{isRtl ? "اختر بندًا" : "Choose an article"}</option>
+                        {blocksForTab.map((b, i) => <option key={b.id} value={b.id}>
+                          {i + 1}. {(isRtl ? b.labelAr : b.labelEn) || (isRtl ? b.textAr : b.textEn).slice(0, 50)}
+                        </option>)}
+                      </select>
+                    </label>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
                       <Label className="text-xs font-black text-muted-foreground dark:text-slate-500">Label (AR) - اختياري</Label>
                       <Input value={blockForm.labelAr} onChange={(e) => setBlockForm((p) => ({ ...p, labelAr: e.target.value }))} className="bg-card" />
@@ -327,30 +344,30 @@ export default function AdminInfoContentPage() {
                       <Input value={blockForm.labelEn} onChange={(e) => setBlockForm((p) => ({ ...p, labelEn: e.target.value }))} dir="ltr" className="bg-card" />
                     </div>
                     <div className="space-y-1.5 sm:col-span-2">
-                      <Label className="text-xs font-black text-muted-foreground dark:text-slate-500">Text (AR) - ابدأ بـ (-) أو (*) لإنشاء قائمة</Label>
-                      <Textarea value={blockForm.textAr} onChange={(e) => setBlockForm((p) => ({ ...p, textAr: e.target.value }))} className="min-h-[120px] bg-card" />
+                      <Label htmlFor="content-ar" className="text-xs font-bold">{isRtl ? "المحتوى بالعربية" : "Arabic content"}</Label>
+                      <Textarea id="content-ar" dir="rtl" value={blockForm.textAr} onChange={(e) => setBlockForm((p) => ({ ...p, textAr: e.target.value }))} className={selectedTab.key === IP_KEY ? "min-h-72 bg-card leading-7" : "min-h-[120px] bg-card"} />
                     </div>
                     <div className="space-y-1.5 sm:col-span-2">
-                      <Label className="text-xs font-black text-muted-foreground dark:text-slate-500">Text (EN) - Start with (-) or (*) to create a list</Label>
-                      <Textarea value={blockForm.textEn} onChange={(e) => setBlockForm((p) => ({ ...p, textEn: e.target.value }))} className="min-h-[120px] bg-card" dir="ltr" />
+                      <Label htmlFor="content-en" className="text-xs font-bold">{isRtl ? "المحتوى بالإنجليزية" : "English content"}</Label>
+                      <Textarea id="content-en" value={blockForm.textEn} onChange={(e) => setBlockForm((p) => ({ ...p, textEn: e.target.value }))} className={selectedTab.key === IP_KEY ? "min-h-72 bg-card leading-7" : "min-h-[120px] bg-card"} dir="ltr" />
                     </div>
                   </div>
                   <div className="flex items-center gap-2 pt-2">
                     <Button type="button" className="h-9 rounded-xl bg-card dark:bg-slate-900 hover:bg-black text-foreground dark:text-white text-[10px] font-black uppercase tracking-widest" onClick={submitBlock} disabled={savingBlock || !blockForm.textAr.trim() || !blockForm.textEn.trim()}>
-                      {savingBlock ? (t("common.loading") || (isRtl ? "جارٍ الحفظ..." : "Saving...")) : editingBlockId ? (t("common.update") || (isRtl ? "تحديث البند" : "Update Block")) : (t("common.add") || (isRtl ? "حفظ البند" : "Save Block"))}
+                      {savingBlock ? (t("common.loading") || (isRtl ? "جارٍ الحفظ..." : "Saving...")) : editingBlockId ? (isRtl ? "حفظ التعديلات" : "Save changes") : (t("common.add") || (isRtl ? "حفظ البند" : "Save Block"))}
                     </Button>
-                    <Button type="button" variant="outline" className="h-9 rounded-xl text-[10px] font-black uppercase tracking-widest bg-card" onClick={resetBlockForm}>
+                    <Button type="button" variant="outline" className="h-9 rounded-xl text-[10px] font-black uppercase tracking-widest bg-card" onClick={() => openEditor()}>
                       {t("common.cancel") || (isRtl ? "إلغاء" : "Cancel")}
                     </Button>
                   </div>
-                </div>
+                </fieldset>
 
                 {/* Blocks List */}
                 <div className="space-y-2">
                   <div className="text-sm font-black text-slate-800">{isRtl ? "البنود الحالية" : "Current Blocks"}</div>
                   {blocksForTab.length === 0 ? (
                     <div className="text-sm font-medium text-muted-foreground dark:text-slate-500 p-4 border border-dashed border rounded-xl text-center">
-                      {isRtl ? "لا يوجد بنود. أضف بنداً جديداً لرؤيته في المعاينة." : "No blocks. Add a new block to see it in preview."}
+                      {isRtl ? "أضف بندًا جديدًا لعرضه في هذا القسم." : "Add an article to display this section."}
                     </div>
                   ) : (
                     <div className="calm-panel divide-y divide-slate-100 border border rounded-xl overflow-hidden bg-card">
@@ -398,10 +415,12 @@ export default function AdminInfoContentPage() {
                                }}>
                                  <ChevronDown className="w-4 h-4" />
                                </Button>
-                               <Button type="button" variant="ghost" className={`h-8 w-8 p-0 rounded-lg ${editingBlockId === b.id ? "text-slate-900 bg-muted" : "text-muted-foreground dark:text-slate-400 hover:text-slate-900"}`} onClick={() => startEditBlock(b)}>
-                                 <Pencil className="w-4 h-4" />
+                               <Button type="button" size="sm" variant="outline" onClick={() => openEditor(b)}>
+                                 <Pencil />{editLabel}
                                </Button>
                                <Button
+                                 disabled={savingBlock}
+                                 aria-label={isRtl ? "حذف البند" : "Delete article"}
                                  type="button"
                                  variant="ghost"
                                  className="h-8 w-8 p-0 rounded-lg text-muted-foreground dark:text-slate-400 hover:text-red-600 hover:bg-red-50"
@@ -427,11 +446,11 @@ export default function AdminInfoContentPage() {
             </Card>
 
             {/* Right: Live Preview */}
-            <Card className="border overflow-hidden bg-muted flex flex-col h-[70vh] min-h-[600px] lg:sticky lg:top-6">
+            {blocksForTab.length > 0 && <Card className="border overflow-hidden bg-muted flex flex-col h-[70vh] min-h-[600px] lg:sticky lg:top-6">
               <div className="bg-card dark:bg-slate-900 p-3 text-center shrink-0">
                 <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground dark:text-white/70 flex items-center justify-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  {isRtl ? "معاينة حية (كما تظهر للمستخدم)" : "Live Preview (User View)"}
+                  {isRtl ? "معاينة البنود" : "Article preview"}
                 </span>
               </div>
               
@@ -447,22 +466,20 @@ export default function AdminInfoContentPage() {
                 <div className="absolute inset-0 overflow-y-auto custom-scrollbar p-6 lg:p-4 sm:p-8 z-10 bg-transparent">
                   
                   {/* Preview Content matching Modal */}
-                  <div className="calm-panel w-[95vw] sm:max-w-2xl mx-auto bg-card/80 backdrop-blur-md p-6 lg:p-4 sm:p-8 rounded-[1.25rem] shadow-sm dark:shadow-xl border border-border dark:border-white/40">
+                  <div className="calm-panel w-full sm:max-w-2xl mx-auto bg-card/80 backdrop-blur-md p-6 lg:p-4 sm:p-8 rounded-[1.25rem] shadow-sm dark:shadow-xl border border-border dark:border-white/40">
                     <div className="text-center mb-8">
                       <h1 className="text-xl sm:text-2xl font-black text-slate-900 mb-2">
-                        {isRtl ? selectedTab.titleAr : selectedTab.titleEn}
+                        {sectionTitle}
                       </h1>
                     </div>
 
-                    {blocksForTab.length === 0 ? (
-                      <div className="text-center text-muted-foreground dark:text-slate-500 py-10 font-medium text-sm">
-                        {isRtl ? "لا يوجد محتوى. سيظهر هنا بعد الإضافة." : "No content. Will appear here after adding."}
-                      </div>
-                    ) : (
-                      blocksForTab.map((block) => (
-                        <div key={block.id}>
+                    {blocksForTab.map(saved => saved.id === editingBlockId ? {...saved, ...blockForm} : saved).map((block) => (
+                        <div key={block.id} className="border-t pt-3 mt-4">
+                          <Button type="button" size="sm" variant="outline" onClick={() => openEditor(block)}>
+                            <Pencil />{editLabel}
+                          </Button>
                           {((isRtl ? block.labelAr : block.labelEn) || "") && (
-                            <div className="flex items-center gap-3 mb-4 mt-8">
+                            <div className="flex items-center gap-3 mb-4 mt-3">
                               <div className="p-2.5 rounded-xl bg-muted text-slate-600 flex items-center justify-center">
                                 <FileText className="w-5 h-5" />
                               </div>
@@ -472,7 +489,9 @@ export default function AdminInfoContentPage() {
                             </div>
                           )}
                           
-                          {((isRtl ? block.textAr : block.textEn) || "").split('\n').map((line, idx) => {
+                          {selectedTab.key === IP_KEY ? (
+                            <div className="space-y-3 text-sm leading-7"><IntellectualProperty text={isRtl ? block.textAr : block.textEn} /></div>
+                          ) : ((isRtl ? block.textAr : block.textEn) || "").split('\n').map((line, idx) => {
                             if (!line.trim()) return null;
                             if (line.trim().startsWith('-') || line.trim().startsWith('*')) {
                               return (
@@ -491,12 +510,11 @@ export default function AdminInfoContentPage() {
                             );
                           })}
                         </div>
-                      ))
-                    )}
+                      ))}
                   </div>
                 </div>
               </div>
-            </Card>
+            </Card>}
           </div>
         )}
       </div>

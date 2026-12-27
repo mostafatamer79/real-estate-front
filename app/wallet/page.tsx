@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import MobileAppHeader from '@/app/src/components/MobileAppHeader';
 import { WalletTab, Commission } from './components/types';
+import CustomerRequests from '../services/provider-requests/CustomerRequests';
 import WalletTabs from './components/WalletSidebar';
 import CommissionForm from './components/CommissionForm';
 import CommissionList from './components/CommissionList';
@@ -28,6 +29,7 @@ export type SectionFetchStatus = 'idle' | 'loading' | 'success' | 'stale' | 'err
 
 const WalletPage = () => {
   const router = useRouter();
+  const requestedTab = useSearchParams().get('tab');
   const { t, language } = useLanguage();
   const { settings } = useSettings();
   const { isOpen, message, isAdmin } = useSectionGuard('wallet');
@@ -36,6 +38,7 @@ const WalletPage = () => {
   const getFirstAvailableTab = useCallback((): WalletTab => {
     const order: { id: WalletTab; key: string }[] = [
       { id: 'invoices', key: 'wallet_invoices' },
+      { id: 'requests', key: 'services' },
       { id: 'commission', key: 'wallet_commissions' },
       { id: 'files', key: 'wallet_files' },
       { id: 'invest', key: 'wallet_investments' },
@@ -95,7 +98,7 @@ const WalletPage = () => {
 
   // Ensure active tab updates when settings module flags change
   useEffect(() => {
-    const flagKey = `wallet_${
+    const flagKey = activeTab === 'requests' ? 'services' : `wallet_${
       activeTab === 'commission' ? 'commissions' : activeTab === 'invest' ? 'investments' : activeTab
     }`;
     const flag = settings.moduleFlags[flagKey];
@@ -168,7 +171,7 @@ const WalletPage = () => {
             [key: string]: unknown;
           }) => ({
             status: inv.status === 'paid' ? t('wallet.paid') || 'مدفوع' : t('wallet.pay') || 'دفع',
-            amount: Number(inv.total).toLocaleString(),
+            amount: String(inv.total),
             date: inv.createdAt ? new Date(inv.createdAt).toLocaleDateString('en-CA') : '',
             service: inv.description || t('wallet.service.default') || 'خدمة منصة',
             invoice: inv.id.substring(0, 8).toUpperCase(),
@@ -190,7 +193,9 @@ const WalletPage = () => {
         const subscriptionItems = Array.isArray(subscriptionsRes.value.data)
           ? subscriptionsRes.value.data
           : [];
-        const mappedSubs: WalletInvoiceItem[] = subscriptionItems.map((sub: {
+        const mappedSubs: WalletInvoiceItem[] = subscriptionItems
+          .filter((sub: { amount?: number | string }) => Number(sub.amount) > 0)
+          .map((sub: {
           id: string | number;
           status: string;
           amount?: number | string;
@@ -200,7 +205,7 @@ const WalletPage = () => {
           [key: string]: unknown;
         }) => ({
           status: sub.status,
-          amount: Number(sub.amount || 0).toLocaleString(),
+          amount: String(sub.amount),
           date: sub.createdAt ? new Date(sub.createdAt).toLocaleDateString('en-CA') : '',
           service: `اشتراك ${sub.managementPackage?.name || sub.departmentSlug || ''}`.trim(),
           invoice: `SUB-${String(sub.id).substring(0, 5).toUpperCase()}`,
@@ -289,16 +294,18 @@ const WalletPage = () => {
   }, [fetchData, isOpen]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const tab = new URLSearchParams(window.location.search).get('tab') as WalletTab | null;
-    if (tab && ['invoices', 'commission', 'files', 'invest'].includes(tab)) {
+    const tab = requestedTab as WalletTab | null;
+    if (tab && ['invoices', 'requests', 'commission', 'files', 'invest'].includes(tab)) {
       setActiveTab(tab);
     }
-  }, []);
+  }, [requestedTab]);
 
   const handleTabChange = (tab: WalletTab) => {
     hapticTick();
     setActiveTab(tab);
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', tab);
+    window.history.replaceState(window.history.state, '', url);
     if (tab !== 'commission') {
       setIsCommissionFormOpen(false);
     }
@@ -344,6 +351,7 @@ const WalletPage = () => {
           <WalletTabs />
           <main>
             <TabsContent value={activeTab} className={styles.workspace}>
+              {activeTab === 'requests' && <CustomerRequests embedded />}
               {activeTab === 'invoices' && (
                 <>
                   <InvoicesSection
@@ -483,4 +491,6 @@ const WalletPage = () => {
   );
 };
 
-export default WalletPage;
+export default function WalletRoute() {
+  return <React.Suspense fallback={null}><WalletPage /></React.Suspense>;
+}

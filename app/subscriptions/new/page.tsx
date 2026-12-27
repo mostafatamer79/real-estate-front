@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import {
   ArrowRight,
   Building2,
@@ -14,6 +13,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import api, { subscriptionsApi } from "@/lib/api";
+import { eligiblePackages } from "@/lib/subscription-departments";
 import { useSectionGuard } from "@/hooks/useSectionGuard";
 import { useLanguage } from "@/context/LanguageContext";
 import ComingSoonOverlay from "@/components/ComingSoonOverlay";
@@ -21,7 +21,7 @@ import DepartmentFeaturePreviewDialog, { PreviewDepartmentKey } from "@/componen
 import { SaudiRiyalAmount } from "@/components/ui/saudi-riyal";
 import MobileAppHeader from "@/app/src/components/MobileAppHeader";
 
-import { getPackageDiscount, getPackagePrice, type PackageDiscountPeriod } from "@/lib/package-pricing";
+import { getPackageDiscount, getPackagePrice, subscriptionDestination, type PackageDiscountPeriod } from "@/lib/package-pricing";
 
 import styles from "./subscription-redesign.module.css";
 
@@ -39,6 +39,8 @@ interface ManagementPackage {
   employeeSeatMonthlyPrice?: number;
   employeeSeatYearlyPrice?: number;
   isActive: boolean;
+  isFree?: boolean;
+  durationDays?: number | null;
 }
 
 const administrationLabels: Record<string, string> = {
@@ -51,7 +53,6 @@ const administrationLabels: Record<string, string> = {
   "admin.dept.hr": "sub.dept.employees",
 };
 
-const ALL_ADMINISTRATIONS = Object.keys(administrationLabels);
 const departmentPreviewMap: Record<string, PreviewDepartmentKey> = {
   "admin.dept.real_estate": "properties",
   "admin.dept.offers": "offers",
@@ -142,16 +143,17 @@ export default function NewSubscriptionPage() {
     setPackagesError(false);
 
     try {
-      const [packagesRes, mySubsRes] = await Promise.allSettled([
+      const [packagesRes, mySubsRes, eligibility] = await Promise.allSettled([
         api.get("/management-packages"),
         subscriptionsApi.findMySubscriptions(),
+        api.get<string[]>("/subscriptions/eligible-departments"),
       ]);
 
-      if (packagesRes.status === "fulfilled") {
+      if (packagesRes.status === "fulfilled" && eligibility.status === "fulfilled" && Array.isArray(eligibility.value.data)) {
         const activePkgs = (Array.isArray(packagesRes.value?.data) ? packagesRes.value.data : []).filter(
           (pkg: ManagementPackage) => pkg.isActive
         );
-        setPackages(activePkgs);
+        setPackages(eligiblePackages(activePkgs, eligibility.value.data));
         setPackagesError(false);
       } else {
         setPackages([]);
@@ -176,13 +178,15 @@ export default function NewSubscriptionPage() {
   }, [fetchData]);
 
   const selectedPackage = packages.find((pkg) => pkg.id === selectedPackageId);
-  const periodLabel = subscriptionType === "سنوي" ? (isRtl ? "سنوي" : "Yearly") : (isRtl ? "شهري" : "Monthly");
+  const periodLabel = selectedPackage?.durationDays ? `${selectedPackage.durationDays} ${isRtl ? "يوم" : "days"}` : subscriptionType === "سنوي" ? (isRtl ? "سنوي" : "Yearly") : (isRtl ? "شهري" : "Monthly");
 
   const computedAmount = useMemo((): number | null => {
     if (!selectedPackage) return null;
-    return getPackagePrice(selectedPackage, subscriptionType);
+    const amount = getPackagePrice(selectedPackage, subscriptionType);
+    return Number.isFinite(amount) ? amount : null;
   }, [selectedPackage, subscriptionType]);
 
+  const free = computedAmount === 0;
   const isSubmitDisabled = useMemo(() => {
     if (creating) return true;
     if (loading) return true;
@@ -206,16 +210,18 @@ export default function NewSubscriptionPage() {
       const response = await subscriptionsApi.create({
         packageId: selectedPackageId,
         subscriptionType,
-        amount: computedAmount,
         startDate,
-        paymentMethod: "مدى",
+        paymentMethod: computedAmount === 0 ? undefined : "مدى",
         notes: notes || undefined,
       });
-      toast.success(t("sub.public.createdRedirect") || (isRtl ? "تم إنشاء الاشتراك بنجاح" : "Subscription created successfully"));
-      if (Number(response.data?.amount || 0) <= 0 && response.data?.status === "نشط") {
-        router.push("/department-hub");
+      const destination = subscriptionDestination(response.data);
+      if (!destination) throw new Error("Invalid subscription response");
+      if (destination === "/profile") {
+        toast.success(isRtl ? "اشتراكك نشط الآن" : "Your subscription is active");
+        router.replace(destination);
       } else {
-        router.push(`/wallet?subscription=${response.data?.id}`);
+        toast.success(isRtl ? "أكمل الدفع من المحفظة" : "Complete payment in your wallet");
+        router.push(destination);
       }
     } catch (error: unknown) {
       console.error("Error creating department subscription:", error);
@@ -293,21 +299,12 @@ export default function NewSubscriptionPage() {
               </h1>
               <p className={styles.heroDescription}>
                 {isRtl
-                  ? "اختر إحدى الباقات الإدارية المتكاملة لأعمالك العقارية مع تفعيل فوري للإدارات المختارة."
-                  : "Choose one of the integrated packages tailored to your real estate business with instant access."}
+                  ? "اختر باقة تناسب دورك. يتطلب تقديم الخدمات طلبًا مستقلًا وموافقة الإدارة."
+                  : "Choose a package for your role. Providing services requires a separate application and approval."}
               </p>
             </div>
 
-            {/* Architectural Artwork */}
-            <div className="hidden lg:block w-52 h-32 relative shrink-0 opacity-80" aria-hidden="true">
-              <Image
-                src="/artworks/chat05-subscriptions-arch.svg"
-                alt=""
-                fill
-                className="object-contain"
-                priority
-              />
-            </div>
+
           </div>
         </header>
 
@@ -322,7 +319,7 @@ export default function NewSubscriptionPage() {
               </h2>
             </div>
             <p className={styles.panelHint}>
-              {isRtl ? "تتضمن كل باقة مجموعة محددة من الإدارات والصلاحيات المدمجة." : "Each package bundles specific departments and pre-configured access."}
+              {isRtl ? "نعرض الإدارات المتاحة لحسابك داخل كل باقة. سعر الباقة ثابت." : "Only departments available to your account are shown. Package prices are fixed."}
             </p>
 
             {loading ? (
@@ -405,10 +402,10 @@ export default function NewSubscriptionPage() {
 
                       <div className={styles.packagePriceRow}>
                         <div className={styles.packagePrice}>
-                          <SaudiRiyalAmount amount={finalPrice} locale="ar-SA" />
+                          {finalPrice === 0 ? (isRtl ? "مجانية" : "Free") : Number.isFinite(finalPrice) ? <SaudiRiyalAmount amount={finalPrice} locale="ar-SA" /> : (isRtl ? "غير متاح" : "Unavailable")}
                         </div>
                         <span className={styles.packagePricePeriod}>
-                          / {subscriptionType === "سنوي" ? (isRtl ? "سنوياً" : "year") : (isRtl ? "شهرياً" : "month")}
+                          / {pkg.durationDays ? `${pkg.durationDays} ${isRtl ? "يوم" : "days"}` : subscriptionType === "سنوي" ? (isRtl ? "سنوياً" : "year") : (isRtl ? "شهرياً" : "month")}
                         </span>
                         {discount > 0 && (
                           <span className={styles.packageDiscountBadge}>
@@ -456,7 +453,8 @@ export default function NewSubscriptionPage() {
               <input
                 id="sub-start-date"
                 type="date"
-                value={startDate}
+                disabled={free}
+                value={free ? new Date().toISOString().slice(0, 10) : startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 className={styles.fieldInput}
               />
@@ -493,6 +491,11 @@ export default function NewSubscriptionPage() {
                   </span>
                 ))}
               </div>
+              {selectedPackage?.administrations?.includes("admin.dept.hr") && (
+                <p className={styles.panelHint}>
+                  {isRtl ? "إدارة الموظفين متاحة لحسابك. إضافة موظفين تتطلب مقاعد يحددها المسؤول في اشتراك مخصص." : "Team management is available to your account. Adding employees requires seats assigned by an administrator through a custom subscription."}
+                </p>
+              )}
 
               {/* Total Row */}
               <div className={styles.quoteTotalRow}>
@@ -501,13 +504,14 @@ export default function NewSubscriptionPage() {
                   <span className={styles.quoteTotalValueUnknown}>{isRtl ? "غير متاح" : "Unavailable"}</span>
                 ) : (
                   <span className={styles.quoteTotalValue}>
-                    <SaudiRiyalAmount amount={computedAmount} locale="ar-SA" />
+                    {free ? (isRtl ? "مجانية" : "Free") : <SaudiRiyalAmount amount={computedAmount} locale="ar-SA" />}
                   </span>
                 )}
               </div>
 
               <p className={styles.quoteFootnote}>
-                {t("sub.public.afterPayment") || (isRtl ? "يتم تفعيل الصلاحيات فور تأكيد الدفع عبر بوابة الدفع الإلكتروني أو المحفظة." : "Access is activated upon payment confirmation through the portal or wallet.")}
+                {free ? (isRtl ? "يبدأ اشتراكك اليوم دون فاتورة أو دفع." : "Access starts today without an invoice or payment.")
+                  : computedAmount !== null && (isRtl ? "يُفعّل الاشتراك بعد تأكيد الدفع." : "Access starts once payment is confirmed.")}
               </p>
 
               {/* Submit Button */}
@@ -517,8 +521,8 @@ export default function NewSubscriptionPage() {
                 disabled={isSubmitDisabled}
                 className={styles.submitButton}
               >
-                {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
-                <span>{t("sub.public.submit") || (isRtl ? "متابعة للدفع والتأكيد" : "Proceed to Payment")}</span>
+                {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : free ? <CheckCircle2 className="h-4 w-4" /> : <CreditCard className="h-4 w-4" />}
+                <span>{free ? (isRtl ? "تفعيل مجاني" : "Activate for free") : computedAmount === null ? (isRtl ? "اختر باقة" : "Choose a package") : t("sub.public.submit") || (isRtl ? "متابعة للدفع والتأكيد" : "Proceed to Payment")}</span>
               </button>
 
               {/* Explicit feedback why disabled */}
@@ -560,13 +564,13 @@ export default function NewSubscriptionPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className={styles.previousStatus}>{sub.status}</span>
-                    <button
+                    {Number(sub.amount) > 0 && <button
                       type="button"
                       onClick={() => router.push(`/wallet?subscription=${sub.id}`)}
                       className={styles.previousWalletButton}
                     >
                       {t("sub.public.viewInWallet") || (isRtl ? "عرض في المحفظة" : "View in Wallet")}
-                    </button>
+                    </button>}
                   </div>
                 </div>
               ))}

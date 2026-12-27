@@ -1,5 +1,6 @@
 "use client";
 
+import EmptyState from "@/components/kokonutui/empty-state";
 import React, { useState } from "react";
 import { Building, Plus, Trash2, Search, MapPin, Ruler, Bed, Bath, Home, Share2, Eye, EyeOff } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
@@ -9,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Property } from "@/types/api";
 
 interface PropertyPortfolioProps {
+  internal?: boolean;
   properties: Property[];
   loading: boolean;
   onToggleActive?: (id: string, isActive: boolean) => void;
@@ -19,6 +21,7 @@ interface PropertyPortfolioProps {
 
 export function PropertyPortfolio({
   properties,
+  internal = false,
   loading,
   onToggleActive,
   onView,
@@ -34,7 +37,7 @@ export function PropertyPortfolio({
   );
 
   return (
-    <div className="space-y-6">
+    <div data-property-portfolio className="space-y-6">
       {/* Header & Search */}
       <div className="calm-panel bg-card p-4 sm:p-8 rounded-[1rem] border border shadow-sm dark:shadow-xl shadow-primary/5 dark:shadow-stone-400">
         <div className="flex flex-col md:flex-row gap-3 md:gap-6 justify-between items-center">
@@ -57,6 +60,7 @@ export function PropertyPortfolio({
                 {onCreate && (
                 <Button
                     onClick={onCreate}
+                    aria-label={t('bm.offer.new')}
                     className="h-12 px-6 bg-card dark:bg-slate-900 hover:bg-muted hover:dark:bg-slate-800 text-foreground dark:text-white flex items-center gap-2 shadow-lg shadow-primary/5 dark:shadow-stone-400 rounded-2xl font-black text-[11px] uppercase tracking-wider transition-all hover:-translate-y-0.5"
                 >
                     <Plus className="w-4 h-4" />
@@ -74,7 +78,9 @@ export function PropertyPortfolio({
             ))}
          </div>
       ) : filteredProperties.length === 0 ? (
-        <div className="calm-panel text-center py-12 sm:py-24 bg-muted/30 rounded-[1.25rem] border-2 border-dashed border">
+        internal ? <EmptyState title={t('pm.list.empty')} description={t('pm.list.emptyDesc')}>
+          {onCreate && <Button onClick={onCreate}><Plus aria-hidden="true" className="size-4" />{t('pm.list.createFirst')}</Button>}
+        </EmptyState> : <div className="calm-panel text-center py-12 sm:py-24 bg-muted/30 rounded-[1.25rem] border-2 border-dashed border">
             <div className="calm-panel w-24 h-24 bg-card shadow-sm dark:shadow-xl shadow-primary/5 dark:shadow-stone-400 rounded-3xl flex items-center justify-center mx-auto mb-6">
                 <Building className="w-10 h-10 text-foreground dark:text-slate-200" />
             </div>

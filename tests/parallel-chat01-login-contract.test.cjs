@@ -74,20 +74,11 @@ test('SignIn.tsx uses identical canonicalIdentifier for both payload and pending
 });
 
 // Test 4: Verify sign-in.module.css contract
-test('sign-in.module.css defines floating frameCard with paper surface and stone/green tokens', () => {
-  const cssSource = fs.readFileSync(path.join(ROOT, 'components', 'auth', 'sign-in.module.css'), 'utf8');
-
-  assert.ok(cssSource.includes('.frameCard {'), 'sign-in.module.css must define .frameCard');
-  assert.ok(cssSource.includes('--stone: #e8e1d5;'), 'sign-in.module.css must define --stone token');
-  assert.ok(cssSource.includes('--paper: #f4f1eb;'), 'sign-in.module.css must define --paper token');
-  assert.ok(cssSource.includes('--green: #354d3b;'), 'sign-in.module.css must define --green token');
-
-  const frameCardBlock = cssSource.slice(cssSource.indexOf('.frameCard {'));
-  const frameCardEnd = frameCardBlock.indexOf('}');
-  const frameCardStyles = frameCardBlock.slice(0, frameCardEnd);
-
-  assert.ok(frameCardStyles.includes('background: var(--paper);'), 'frameCard must use --paper background');
-  assert.ok(frameCardStyles.includes('border: 1px solid var(--line);'), 'frameCard must use --line border');
+test('A single visible login method needs no selector or tabpanel', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'components/auth/SignIn.tsx'), 'utf8');
+  assert.match(source, /const showMethods = emailStatus !== "hidden" && phoneStatus !== "hidden"/);
+  assert.match(source, /showMethods && \(\s*<div\s*role="tablist"/);
+  assert.match(source, /activeMethodEnabled && showMethods \? "tabpanel" : undefined/);
 });
 
 // Test 5: Verify Nafath route contract

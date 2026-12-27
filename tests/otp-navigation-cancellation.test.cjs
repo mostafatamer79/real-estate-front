@@ -239,6 +239,7 @@ function createRuntime({ language = 'ar', translations = null } = {}) {
     'next/navigation': { useRouter: () => rt.router },
     'next/image': function Image(props) { return React.createElement('img', props); },
     'next/link': LinkStub,
+    '@/components/auth/CustomerServiceLinkLabel': () => 'Customer service',
     'lucide-react': { ArrowLeft: Icon, Loader2: Icon },
     '@/context/LanguageContext': { useLanguage: () => ({ t: rt.t, language: rt.language }) },
     '@/context/SettingsContext': { useSettings: () => ({ settings: { isDark: false } }) },
@@ -249,6 +250,7 @@ function createRuntime({ language = 'ar', translations = null } = {}) {
     '@/lib/fetch-with-timeout': { fetchWithTimeout: libs.fetchWithTimeout },
     '@/lib/auth-navigation': libs.authNavigation,
     '@/lib/otp-expiry': libs.otpExpiry,
+    '@/lib/api': { getApiUrl: () => API_BASE },
     // __esModule must answer falsy so the transpiled __importDefault wraps this
     // proxy as { default: proxy }; a truthy __esModule makes
     // verify_otp_module_css_1.default extract the string "default" instead,
@@ -261,6 +263,8 @@ function createRuntime({ language = 'ar', translations = null } = {}) {
       },
     }),
     '@/components/cinematic/AnimatedArtwork': AnimatedArtworkStub,
+    '@/components/auth/AuthFrame': () => null,
+    '@/components/auth/sign-in.module.css': { default: {} },
   };
 
   const requireFromSandbox = (spec) => {
@@ -718,4 +722,57 @@ test('control: short code shows the required-field error without fetching', () =
   h.submit();
   assert.equal(h.rt.fetchCalls.length, 0);
   assert.equal(h.alertText(), 'otp.errorRequired');
+});
+
+test('editing the identifier keeps the exact provider destination on the login page', () => {
+  const h = createRuntime();
+  h.seedPending();
+  const target = '/service-providers?destination=legal&invite=test%2Btoken';
+  h.rt.session.set('authReturnTo', target);
+  h.mount();
+  h.findBackButton().props.onClick();
+  assert.deepEqual(h.rt.navigations, ['/login?next=' + encodeURIComponent(target)]);
+});
+
+test('returning members with an optional empty last name continue to details', async () => {
+  const h = createRuntime();
+  h.seedPending();
+  h.mount();
+  h.fillOtp('123456');
+  h.submit();
+  h.rt.fetchCalls[0].resolveWith(jsonBody(200, {
+    token: 'tok', refreshToken: 'r', user: { role: 'broker', firstName: 'Member', lastName: '' },
+  }));
+  await h.settle();
+  assert.deepEqual(h.rt.navigations, ['/details']);
+});
+
+for (const target of ['/service-providers?destination=legal&invite=test%2Btoken', '/service-providers?destination=marketing', '/service-providers?destination=services']) {
+  test('new viewer continues to ' + target + ' after OTP', async () => {
+    const h = createRuntime();
+    h.seedPending();
+    h.rt.session.set('authReturnTo', target);
+    h.mount();
+    h.fillOtp('123456');
+    h.submit();
+    h.rt.fetchCalls[0].resolveWith(jsonBody(200, {
+      token: 'tok', refreshToken: 'r', user: { id: 'member', role: 'viewer', firstName: null },
+    }));
+    await h.settle();
+    assert.deepEqual(h.rt.navigations, [target]);
+    assert.equal(h.rt.session.has('authReturnTo'), false);
+  });
+}
+
+test('an inactive account receives support guidance and no credentials', async () => {
+  const h = createRuntime({ language: 'en' });
+  h.seedPending();
+  h.mount();
+  h.fillOtp('123456');
+  h.submit();
+  h.rt.fetchCalls[0].resolveWith(jsonBody(401, { message: 'auth.account_inactive' }));
+  await h.settle();
+  assert.match(h.alertText(), /Contact support/);
+  assert.equal(h.rt.storage.has('token'), false);
+  assert.deepEqual(h.rt.navigations, []);
 });

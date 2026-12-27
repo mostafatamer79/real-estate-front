@@ -6,20 +6,23 @@ const DEFAULT_SITE_URL = "https://www.digitalbrokerage.sa";
 export const OFFER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const PUBLIC_PAGES: Record<string, { title: string; description: string; section?: string }> = {
+  "/map": { title: "خريطة العقارات", description: "استكشف العقارات والخدمات المحيطة على خريطة الحي.", section: "offers" },
   "/": { title: "الوساطة الرقمية | منصة الخدمات والعروض العقارية في السعودية", description: SITE_DESCRIPTION },
   "/about": { title: "عن الوساطة الرقمية", description: "تعرف على الوساطة الرقمية ومنظومة الخدمات العقارية: العروض والطلبات، إدارة الأملاك، التسويق العقاري والخدمات المساندة في السعودية." },
   "/offers": { title: "العروض العقارية في السعودية", description: "استعرض العروض العقارية المتاحة وتفاصيل العقارات حسب المدينة والحي والمساحة والسعر عبر الوساطة الرقمية.", section: "offers" },
   "/services": { title: "الخدمات العقارية", description: "تعرف على خدمات ما بعد الشراء، والخدمات القانونية، والبناء والمقاولات، والتسويق العقاري والخدمات الاستشارية عبر الوساطة الرقمية.", section: "services" },
+  "/complaints": { title: "تقديم شكوى", description: "قدّم شكوى واحصل على رقم القيد وتاريخه، واطّلع على خطوات المعالجة والمدة المحددة للرد.", section: "customerservice" },
   "/customerservice": { title: "خدمة العملاء والتواصل", description: "تواصل مع فريق الوساطة الرقمية للاستفسار عن المنصة والخدمات العقارية وطرق الحصول على المساعدة.", section: "customerservice" },
   "/customerservice/contact": { title: "اتصل بنا", description: "طرق التواصل مع فريق الوساطة الرقمية للإجابة عن استفساراتك حول العروض والخدمات العقارية.", section: "customerservice" },
   "/customerservice/faq": { title: "الأسئلة الشائعة عن الخدمات العقارية", description: "إجابات الأسئلة الشائعة حول الوساطة الرقمية والعروض والطلبات العقارية والخدمات والمدفوعات.", section: "customerservice" },
-  "/info": { title: "الشروط والسياسات ومعلومات المنصة", description: "اطلع على معلومات الوساطة الرقمية والشروط والأحكام وسياسة الاستخدام والتراخيص وطرق التواصل.", section: "info" },
+  "/info": { title: "الشروط والسياسات ومعلومات المنصة", description: "اطلع على شروط وأحكام استخدام منصة الوساطة الرقمية وسياسة الخصوصية والاستخدام وسياسة الملكية الفكرية.", section: "info" },
 };
 
 export type PublicSetting = { key: string; value: string };
 export type SeoOffer = {
   id: string;
   isActive: boolean;
+  status: string;
   propertyType?: string;
   city?: string;
   neighborhood?: string;
@@ -55,8 +58,8 @@ export function isPageEnabled(path: string, settings: PublicSetting[]): boolean 
   return !section || settings.some((setting) => setting.key === `section_${section}` && setting.value === "open");
 }
 
-export function isIndexableOffer(offer: Pick<SeoOffer, "id" | "isActive">): boolean {
-  return offer.isActive === true && OFFER_ID_PATTERN.test(offer.id);
+export function isIndexableOffer(offer: Pick<SeoOffer, "id" | "isActive" | "status">): boolean {
+  return offer.isActive === true && ["published", "active"].includes(offer.status) && OFFER_ID_PATTERN.test(offer.id);
 }
 
 export function plainText(value: string, maxLength = 170): string {

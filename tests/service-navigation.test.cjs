@@ -59,3 +59,44 @@ test('legal branch rename and deletion propagate through the complete tree', () 
   assert.equal(tree[1].children.find(branch => branch.id === 'legal_contracts').title, 'صياغة ومراجعة العقود');
   assert.ok(!tree[1].children.some(branch => branch.id === 'legal_documentation'));
 });
+
+test('provider marketplace categories exclude the legal and marketing departments', () => {
+  const { generalServiceTree } = load('service-navigation');
+  assert.deepEqual(generalServiceTree().map(item => item.id), ['postPurchase', 'construction', 'other']);
+});
+
+const { directoryItems, searchText } = load('service-directory');
+test('panorama and card view share all 31 form destinations and legal branches', () => {
+  const settings = { customServices: [], moduleFlags: {} };
+  const categories = ['postPurchase', 'legal', 'construction', 'marketing', 'other'];
+  const items = categories.flatMap(id => directoryItems({id}, settings, true, false));
+  assert.equal(new Set(items.map(item => item.href)).size, 31);
+  for (const item of items) {
+    const url = new URL(item.href, 'https://example.org');
+    assert.equal(url.pathname, '/services/form');
+    if (url.searchParams.get('type') === 'legal') {
+      assert.ok(['contracts', 'documentation', 'disputes', 'other'].includes(url.searchParams.get('category')));
+    } else assert.equal(url.searchParams.get('service'), item.name);
+  }
+});
+
+test('panorama respects admin changes, disabled services and preview permissions', () => {
+  const settings = { customServices: [
+    {category:'custom', name:'أعمال & تصميم', displayName:'خدمة تصميم', description:'وصف الخدمة', status:'enabled'},
+    {category:'custom', name:'قريب',status:'soon'},
+    {category:'custom', name:'مخفي',status:'disabled'},
+    {category:'custom', name:'محذوف',deleted:true},
+  ], moduleFlags: {legal_disputes:'disabled',legal_contracts:'soon'} };
+  const items = directoryItems({id:'custom'},settings,true,false);
+  assert.equal(items.length,2);
+  assert.equal(items[0].label,'خدمة تصميم');
+  assert.equal(items[0].description,'وصف الخدمة');
+  assert.equal(new URL(items[0].href,'https://example.org').searchParams.get('service'),'أعمال & تصميم');
+  assert.ok(items[1].soon && !items[1].href.includes('preview=1'));
+  assert.ok(directoryItems({id:'custom'},settings,true,true)[1].href.includes('preview=1'));
+  assert.equal(directoryItems({id:'custom',status:'disabled'},settings,true,true).length,0);
+  const legal = directoryItems({id:'legal'},settings,false,true);
+  assert.equal(legal.length,3);
+  assert.ok(legal[0].soon && legal[0].href.includes('category=contracts&preview=1'));
+  assert.equal(searchText('إِضَاءَة'), searchText('اضاءه'));
+});

@@ -4,7 +4,9 @@ import { Pagination } from "@/app/src/components/Pagination";
 import { filterServiceRequests } from "@/lib/workspace-usability";
 import ProviderRequestPanel from "@/components/providers/ProviderRequestPanel";
 import { useState, useEffect, useCallback, useMemo, useRef, useId } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
+import EmptyState from "@/components/kokonutui/empty-state";
+import { Button } from "@/components/ui/button";
 import { 
   Loader2, User, Calendar, 
   ExternalLink, Search, RotateCw,
@@ -32,6 +34,7 @@ interface ServiceRequestsTableProps {
 export default function ServiceRequestsTable({ title, subtitle, department }: ServiceRequestsTableProps) {
 
     const router = useRouter();
+    const internal = usePathname().startsWith('/internal');
     const { t, language } = useLanguage();
     const { token } = useAuth();
     const confirmDialog = useConfirmDialog();
@@ -415,7 +418,13 @@ export default function ServiceRequestsTable({ title, subtitle, department }: Se
                         </div>
                     </>
                 ) : (
-                    <div className="flex flex-col items-center justify-center py-16 gap-3 md:gap-6">
+                    internal ? <EmptyState
+                        title={loadError ? (arUI ? 'الطلبات غير متاحة الآن' : 'Requests are unavailable') : searchQuery || statusFilter !== 'all' ? (arUI ? 'لا توجد طلبات مطابقة' : 'No matching requests') : t('common.noData')}
+                        description={arUI ? 'استخدم البحث والفلترة للوصول إلى الطلب المطلوب، أو حدّث القائمة.' : 'Search and filter to find a request, or refresh the list.'}
+                    >
+                        {(searchQuery || statusFilter !== 'all') && <Button variant="outline" onClick={resetFilters}>{arUI ? 'مسح البحث والفلترة' : 'Clear search and filters'}</Button>}
+                        <Button variant="outline" onClick={fetchRequests}>{arUI ? 'تحديث' : 'Refresh'}</Button>
+                    </EmptyState> : <div className="flex flex-col items-center justify-center py-16 gap-3 md:gap-6">
                         <div className="p-4 sm:p-8 rounded-[1rem] bg-muted">
                             <Briefcase className="w-16 h-16 text-foreground dark:text-slate-200" />
                         </div>

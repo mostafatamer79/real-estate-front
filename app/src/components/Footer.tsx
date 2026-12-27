@@ -1,9 +1,15 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { infoContentApi } from "@/lib/api";
+import { policyTabs } from "@/lib/policy-content";
 import Link from "next/link";
 import Image from "next/image";
 import {
   BookOpen,
+  Copyright,
+  House,
+  MessageSquareWarning,
   HelpCircle,
   Info,
   Mail,
@@ -30,13 +36,31 @@ export default function Footer() {
   const { settings } = useSettings();
   const isAr = language === "ar";
 
+  const [policyKeys, setPolicyKeys] = useState<string[]>([]);
+  const showInfo = settings.sectionFlags.info === "open";
+
+  useEffect(() => {
+    if (!showInfo) return;
+    let current = true;
+    infoContentApi.getAll().then(({ data }) => {
+      const sections = policyTabs(data.tabs, data.blocks, isAr).flatMap(tab => tab.sections);
+      if (current) setPolicyKeys(sections.map(section => section.key));
+    }).catch(() => {
+      if (current) setPolicyKeys([]);
+    });
+    return () => { current = false; };
+  }, [showInfo, isAr]);
+
   const platformLinks = [
-    { label: t("footer.about_us"), href: "/about", icon: Info },
-    { label: t("footer.terms"), href: "/info?tab=terms", icon: Shield },
-    { label: t("footer.usage"), href: "/info?tab=usage", icon: BookOpen },
-  ];
+    { label: t("footer.about_us"), href: "/#about", icon: Info },
+    { label: isAr ? "العروض العقارية" : "Property listings", href: "/offers", icon: House },
+    { label: t("footer.terms"), policy: "terms", href: "/info?tab=terms", icon: Shield },
+    { label: isAr ? "سياسة الخصوصية والاستخدام" : "Privacy and usage", policy: "usage", href: "/info?tab=usage", icon: BookOpen },
+    { label: isAr ? "سياسة الملكية الفكرية" : "Intellectual property policy", policy: "intellectual-property", href: "/info?tab=intellectual-property", icon: Copyright },
+  ].filter(link => !link.policy || (showInfo && policyKeys.includes(link.policy)));
 
   const supportLinks = [
+    { label: isAr ? "تقديم شكوى" : "Submit a complaint", href: "/complaints", icon: MessageSquareWarning },
     { label: t("footer.faq"), href: "/customerservice/faq", icon: HelpCircle },
     { label: t("footer.contact"), href: "/customerservice/contact", icon: Phone },
     { label: t("footer.share_opinion"), href: "/share-opinion", icon: MessageSquareHeart },

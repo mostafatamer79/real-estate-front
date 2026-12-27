@@ -1,10 +1,12 @@
 "use client";
+import { providerDepartment, requestTrackingHref } from "@/lib/auth-navigation";
 import MobileAppHeader from "@/app/src/components/MobileAppHeader";
 
 import React, { useEffect, useMemo, useCallback, useState, Suspense } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
+  ClipboardList,
   Building2,
   Wallet,
   Scale,
@@ -32,10 +34,11 @@ import { useAuth } from "@/hooks/useAuth";
 import NotificationBell from "@/app/src/components/NotificationBell";
 import {
   DEPARTMENT_HUB_LINKS,
-  canAccessDepartment,
+  canOpenWorkspace,
+  isPropertyAccount,
 } from "@/lib/redesign-department-navigation";
-import { providerApi, type ProviderProfile } from "@/lib/providers";
-import { resolveHubProviderTargets } from "@/lib/redesign-chat02-provider-helpers";
+import { useProviderProfile } from "@/hooks/useProviderProfile";
+import { canOpenProviderOpportunities, resolveHubProviderTargets } from "@/lib/redesign-chat02-provider-helpers";
 import styles from "./department-hub-redesign.module.css";
 
 interface ManagerSummary {
@@ -65,6 +68,7 @@ interface StatCardConfig {
 
 // ─── Department definitions ───────────────────────────────────────────────────
 const DEPTS = [
+  { key: "customer-service", labelAr: "مركز خدمة العملاء", labelEn: "Customer service", href: "/customerservice", Icon: MessageSquare },
   {
     key: "properties",
     labelAr: "إدارة الأملاك",
@@ -107,12 +111,12 @@ function DepartmentHubContent() {
   const router = useRouter();
   const { settings } = useSettings();
   const { language } = useLanguage();
-  const { user, logout } = useAuth();
+  const { user, logout } = useAuth({ refreshAccess: true });
   const isRtl = language === "ar";
 
   const [summary, setSummary] = useState<ManagerSummary | null>(null);
   const [summaryError, setSummaryError] = useState(false);
-  const [providerProfile, setProviderProfile] = useState<ProviderProfile | null>(null);
+  const { profile: providerProfile } = useProviderProfile(user?.role === "admin" ? undefined : user?.id);
   const loading = Boolean(user) && !summary && !summaryError;
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [selectedSection, setSelectedSection] = useState("dashboard");
@@ -124,28 +128,16 @@ function DepartmentHubContent() {
     return v === "soon" || v === "disabled" ? v : "enabled";
   }, [settings.moduleFlags]);
 
-  // ── Fetch provider profile independently when user exists ─────────────────
-  useEffect(() => {
-    if (!user) return;
-    let active = true;
-    providerApi
-      .mine()
-      .then((res) => {
-        if (active) setProviderProfile(res.data || null);
-      })
-      .catch(() => {
-        if (active) setProviderProfile(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [user]);
-
   // ── Allowed departments ───────────────────────────────────────────────────
   const allowedDepts = useMemo(() => {
     if (!user) return [];
     const standardDepts = DEPTS.filter(
-      (d) => canAccessDepartment(user, d.key) && moduleStatus(d.key) !== "disabled",
+      (d) => {
+        if (d.key === "customer-service") {
+          return user.role === "admin" || (settings.sectionFlags.customerservice !== "hidden" && moduleStatus(d.key) !== "disabled");
+        }
+        return canOpenWorkspace(user, d.key, settings.uiFlags?.show_agents_all_departments_access ? settings.textOverrides?.agents_accessible_departments : undefined) && moduleStatus(d.key) !== "disabled";
+      },
     );
     const providerTargets = resolveHubProviderTargets(user, providerProfile);
     for (const target of providerTargets) {
@@ -160,17 +152,24 @@ function DepartmentHubContent() {
         });
       }
     }
-    if (moduleStatus("services") !== "disabled") {
+    if (!isPropertyAccount(user.role) && moduleStatus("services") !== "disabled") {
+      standardDepts.push({
+        key: "request-center",
+        labelAr: "مركز الطلبات",
+        labelEn: "Request Center",
+        href: requestTrackingHref(user),
+        Icon: ClipboardList,
+      });
+    }
+    if (moduleStatus("services") !== "disabled" && canOpenProviderOpportunities(user, providerProfile)) {
       standardDepts.push({
         key: "services",
-        labelAr: "الخدمات",
-        labelEn: "Services",
-        href: user.role === "admin" ? "/admin/service-providers" : "/service-providers",
+        ...providerDepartment,
         Icon: Wrench,
       });
     }
     return standardDepts;
-  }, [user, providerProfile, moduleStatus]);
+  }, [user, providerProfile, moduleStatus, settings.sectionFlags.customerservice, settings.uiFlags, settings.textOverrides]);
 
   // ── Fetch dashboard summary ───────────────────────────────────────────────
   useEffect(() => {
@@ -253,6 +252,7 @@ function DepartmentHubContent() {
     const messages = settings.moduleMessages as Record<string, string | undefined> | undefined;
     return {
       ...d,
+      href: d.key === "customer-service" && user?.role === "admin" ? "/admin/customer-service" : d.href,
       label: isRtl ? d.labelAr : d.labelEn,
       status: moduleStatus(d.key),
       message: messages?.[d.key] || "",

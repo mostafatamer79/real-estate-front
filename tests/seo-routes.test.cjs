@@ -30,14 +30,17 @@ function modules({ settings = [], offers = [], offer, status = 200 } = {}) {
 }
 test('sitemap includes only enabled pages and active valid public listings with actual dates', async () => {
   const { load } = modules({ settings: [{ key: 'section_offers', value: 'open' }], offers: [
-    { id, isActive: true, updatedAt: '2026-10-01T00:00:00Z' },
+    { id: 'aaaaaaaa-1234-4234-8234-123456789abc', isActive: true, status: 'draft' },
+    { id, isActive: true, status: 'published', updatedAt: '2026-10-01T00:00:00Z' },
     { id: '87654321-1234-4234-8234-123456789abc', isActive: false },
   ] });
   const sitemap = await load('app/sitemap.ts').default();
-  assert.equal(sitemap.length, 4);
+  assert.equal(sitemap.length, 5);
+  assert.ok(sitemap.some(item => item.url.endsWith('/map')));
+  assert.ok(!sitemap.some(item => item.url.includes('aaaaaaaa')));
   assert.ok(sitemap.some(item => item.url === `https://www.digitalbrokerage.sa/offers/${id}`));
   assert.ok(!sitemap.some(item => /wallet|profile|checkout|services|contact/.test(item.url)));
-  assert.equal(sitemap[3].lastModified.toISOString(), '2026-10-01T00:00:00.000Z');
+  assert.equal(sitemap.find(item => item.url.endsWith(id)).lastModified.toISOString(), '2026-10-01T00:00:00.000Z');
 });
 test('closed offers section does not fetch or advertise public listings', async () => {
   const { load, calls } = modules({ settings: [{ key: 'section_offers', value: 'closed' }] });
@@ -69,4 +72,22 @@ test('robots advertises the canonical sitemap and lets crawlers read private noi
   assert.equal(robots.rules.userAgent, '*');
   assert.equal(robots.rules.allow, '/');
   assert.ok(!robots.rules.disallow.includes('/wallet'));
+});
+
+test('public map and complaints have their own canonical URLs and respect section settings', async () => {
+  const { load } = modules({ settings: [{ key: 'section_offers', value: 'open' }, { key: 'section_customerservice', value: 'open' }] });
+  const sitemap = await load('app/sitemap.ts').default();
+  for (const route of ['/map', '/complaints']) {
+    const metadata = await load('@/lib/seo-data').publicPageMetadata(route);
+    assert.equal(metadata.robots.index, true);
+    assert.equal(metadata.alternates.canonical, 'https://www.digitalbrokerage.sa' + route);
+    assert.ok(sitemap.some(item => item.url === metadata.alternates.canonical));
+    assert.equal(load('@/lib/seo').isPublicBrowsingPath(route), true);
+  }
+});
+test('unpublished listing details cannot generate public search previews', async () => {
+  for (const status of ['draft', 'expired', 'sold']) {
+    const { load } = modules({ offer: { id, isActive: true, status } });
+    await assert.rejects(load('@/lib/seo-data').getSeoOffer(id), /NOT_FOUND/);
+  }
 });

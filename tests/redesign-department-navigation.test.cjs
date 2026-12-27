@@ -292,3 +292,37 @@ test('resolveDepartmentNavigation normalizes invalid sections to canonical defau
   assert.equal(badProp.targetUrl.includes('section=properties'), true);
 });
 
+
+test('broker accounts cannot open internal specialist departments through old grants', () => {
+  const { canAccessDepartment } = loadHelper();
+  for (const dept of ['legal', 'marketing']) {
+    const grants = { departments: [dept, 'properties'], departmentPermissions: { [dept]: 'manage' } };
+    for (const role of ['agent', 'broker', 'real_estate_office']) {
+      assert.equal(canAccessDepartment({ role, ...grants }, dept), false);
+      assert.equal(canAccessDepartment({ role, ...grants }, 'properties'), true);
+    }
+    assert.equal(canAccessDepartment({ role: 'employee', ...grants }, dept), true);
+    assert.equal(canAccessDepartment({ role: 'admin' }, dept), true);
+  }
+});
+
+test('workspace roles expose personal teams without granting staff permissions', () => {
+  const { canOpenWorkspace, canAccessDepartment } = loadHelper();
+  const sections = ['offers', 'orders', 'properties', 'finance', 'legal', 'marketing', 'employees'];
+  const visible = user => sections.filter(key => canOpenWorkspace(user, key));
+  assert.deepEqual(visible(null), []);
+  for (const role of ['agent', 'broker', 'real_estate_office', 'owner']) {
+    const user = {role, departments:['legal','marketing']};
+    assert.deepEqual(visible(user), ['offers', 'orders', 'properties', 'finance', 'employees']);
+    assert.equal(canAccessDepartment(user, 'employees'), false);
+    assert.equal(canAccessDepartment(user, 'marketing'), false);
+  }
+  for (const role of ['legal', 'marketing']) {
+    assert.deepEqual(visible({role, departments:sections}), [role, 'employees']);
+  }
+  for (const role of ['user', 'viewer', 'employee']) {
+    assert.deepEqual(visible({role, departmentPermissions:{employees:false}}), ['employees']);
+  }
+  assert.deepEqual(visible({role:'admin'}), sections);
+  assert.equal(canOpenWorkspace({role:'owner', departmentPermissions:{financial:'none'}},'finance'), false);
+});

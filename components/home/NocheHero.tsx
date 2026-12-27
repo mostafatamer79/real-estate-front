@@ -3,12 +3,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   NOCHE_FALLBACK_TIMEOUT_MS,
+  NOCHE_MOBILE_MAX_WIDTH,
+  NOCHE_MOBILE_PAN_RISE,
   NOCHE_LOCAL_ASSETS,
+  NOCHE_MOBILE_ASSETS,
   NOCHE_RESIZE_DEBOUNCE_MS,
   computeHeroGeometry,
-  computeWireGeometry,
-  computeWireSag,
-  computeWireColor,
+  computeHeroPixelRatio,
   computeIntroState,
   computePieceMetrics,
   computeRelativeScrollProgress,
@@ -18,6 +19,7 @@ import {
   type SpringState,
   type StreetPieceMetric,
 } from "./noche-motion";
+import { useSettings } from "@/context/SettingsContext";
 import styles from "./noche-hero.module.css";
 import StreetTitleWire from "./StreetTitleWire";
 import { useHeroAutoScroll } from "./useHeroAutoScroll";
@@ -61,7 +63,9 @@ out vec2 vUv;
 void main() {
   float xf = uPlate.x + aUv.x * uPlate.z;
   float d = (xf - uViewport.x * 0.5) / uViewport.x;
-  float r = min(0.32, 0.022 + 1.02 * pow(abs(d), 1.5));
+  float r = uViewport.x <= ${NOCHE_MOBILE_MAX_WIDTH.toFixed(1)}
+    ? ${NOCHE_MOBILE_PAN_RISE.toFixed(3)}
+    : min(0.32, 0.022 + 1.02 * pow(abs(d), 1.5));
   float x = xf + uPieceOffset;
   float y = aUv.y * uPlate.w - uPan * r * uViewport.y;
   float ndcX = (x / uViewport.x) * 2.0 - 1.0;
@@ -198,9 +202,9 @@ function initWebGL2(
   pieces: ReadonlyArray<StreetPieceMetric>,
 ): GlResources | null {
   const gl = canvas.getContext("webgl2", {
-    alpha: true,
-    antialias: true,
-    powerPreference: "high-performance",
+    alpha: false,
+    antialias: false,
+    powerPreference: "default",
   });
   if (!gl) return null;
 
@@ -402,6 +406,8 @@ function drawMirroredPieceCanvas(
 export default function NocheHero({ language }: NocheHeroProps) {
   const isAr = language === "ar";
   const [introReady, setIntroReady] = useState(false);
+  const { settings: { isDark } } = useSettings();
+  const darkRef = useRef(isDark);
   const introReadyRef = useRef(false);
   const trackRef = useRef<HTMLElement | null>(null);
   const heroRef = useRef<HTMLDivElement | null>(null);
@@ -417,11 +423,19 @@ export default function NocheHero({ language }: NocheHeroProps) {
   const domDayCanvasRefs = useRef<Array<HTMLCanvasElement | null>>([]);
   const domNightCanvasRefs = useRef<Array<HTMLCanvasElement | null>>([]);
 
-  const [renderMode, setRenderMode] = useState<RenderMode>("loading");
+  const [loadedMode, setRenderMode] = useState<RenderMode>("loading");
+  const [loadedAssets, setLoadedAssets] = useState<
+    typeof NOCHE_LOCAL_ASSETS | typeof NOCHE_MOBILE_ASSETS | null
+  >(null);
   const [facadeReady, setFacadeReady] = useState(false);
+  const [viewportMeasured, setViewportMeasured] = useState(false);
   const [geometry, setGeometry] = useState<HeroGeometry>(() =>
     computeHeroGeometry(1440, 900),
   );
+  const assets = geometry.plate.width < geometry.plate.height
+    ? NOCHE_MOBILE_ASSETS
+    : NOCHE_LOCAL_ASSETS;
+  const renderMode = loadedAssets === assets ? loadedMode : "loading";
 
   const pieces = useMemo(
     () => computePieceMetrics(geometry.width, geometry.height),
@@ -461,6 +475,11 @@ export default function NocheHero({ language }: NocheHeroProps) {
   const scheduleFrameRef = useRef<() => void>(() => {});
 
   useEffect(() => {
+    darkRef.current = isDark;
+    scheduleFrameRef.current();
+  }, [isDark]);
+
+  useEffect(() => {
     stateRef.current.renderMode = renderMode;
   }, [renderMode]);
 
@@ -497,6 +516,10 @@ export default function NocheHero({ language }: NocheHeroProps) {
       let sp = 0;
       if (trackEl) {
         const rect = trackEl.getBoundingClientRect();
+        if (rect.bottom <= 0 || rect.top >= window.innerHeight) {
+          st.lastTimestamp = 0;
+          return;
+        }
         sp = computeRelativeScrollProgress(rect.top, rect.height, H);
       }
 
@@ -538,20 +561,7 @@ export default function NocheHero({ language }: NocheHeroProps) {
         st.spring = stepScrollSpring(st.spring, targetSp, dt);
       }
 
-      const visuals = computeScrollVisuals(st.spring.value);
-      const wire = computeWireGeometry(geom, visuals.pan);
-      const wireStyle = heroRef.current?.style;
-      wireStyle?.setProperty("--wire-x", `${wire.x}px`);
-      wireStyle?.setProperty("--wire-y", `${wire.y}px`);
-      wireStyle?.setProperty("--wire-width", `${wire.width}px`);
-      wireStyle?.setProperty("--wire-angle", `${wire.angle}rad`);
-      wireStyle?.setProperty("--pluck-sag", `${computeWireSag(geom, visuals.pan)}px`);
-      wireStyle?.setProperty("--wire-visible", st.introDone ? "1" : "0");
-      wireStyle?.setProperty("--wire-visibility", st.introDone ? "visible" : "hidden");
-      wireStyle?.setProperty("--wire-color", computeWireColor(visuals.nightAmount));
-      const shadow = Math.round(255 * (1 - visuals.nightAmount));
-      wireStyle?.setProperty("--wire-shadow", `rgba(${shadow}, ${shadow}, ${shadow}, 0.65)`);
-
+      const visuals = computeScrollVisuals(st.spring.value, darkRef.current);
       const leftHalf = facadeLeftRef.current;
       const rightHalf = facadeRightRef.current;
       if (leftHalf && rightHalf) {
@@ -642,7 +652,7 @@ export default function NocheHero({ language }: NocheHeroProps) {
         }
       } else if (mode === "plates") {
         if (plateLayerRef.current) {
-          const riseY = -0.2 * visuals.pan * H;
+          const riseY = -(W <= NOCHE_MOBILE_MAX_WIDTH ? NOCHE_MOBILE_PAN_RISE : 0.2) * visuals.pan * H;
           plateLayerRef.current.style.transform = `translate3d(0, ${riseY.toFixed(2)}px, 0)`;
         }
         if (plateNightRef.current) {
@@ -670,7 +680,7 @@ export default function NocheHero({ language }: NocheHeroProps) {
       const rect = heroEl.getBoundingClientRect();
       const w = Math.max(1, rect.width || window.innerWidth);
       const h = Math.max(1, rect.height || window.innerHeight);
-      st.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      st.dpr = computeHeroPixelRatio(w, window.devicePixelRatio);
 
       setGeometry((prev) => {
         if (Math.abs(prev.width - w) < 0.5 && Math.abs(prev.height - h) < 0.5) {
@@ -678,6 +688,7 @@ export default function NocheHero({ language }: NocheHeroProps) {
         }
         return computeHeroGeometry(w, h);
       });
+      setViewportMeasured(true);
       scheduleFrame();
     };
 
@@ -741,12 +752,15 @@ export default function NocheHero({ language }: NocheHeroProps) {
 
   // Load images with 9-second fallback, then initialize WebGL2 or DOM pieces
   useEffect(() => {
+    if (!viewportMeasured) return;
     const ac = new AbortController();
+    imagesRef.current = { day: null, night: null, facade: null };
     let fallbackFired = false;
 
     const fallbackTimer = setTimeout(() => {
       if (ac.signal.aborted) return;
       fallbackFired = true;
+      setLoadedAssets(assets);
       const imgs = imagesRef.current;
       if (imgs.day && imgs.night) {
         setRenderMode("plates");
@@ -756,23 +770,24 @@ export default function NocheHero({ language }: NocheHeroProps) {
     }, NOCHE_FALLBACK_TIMEOUT_MS);
 
     // Decorative textures must never delay the street reveal.
-    void loadDecodedImage(NOCHE_LOCAL_ASSETS.facade, ac.signal).then((img) => {
+    void loadDecodedImage(assets.facade, ac.signal).then((img) => {
       if (!ac.signal.aborted) {
         imagesRef.current.facade = img;
         setFacadeReady(Boolean(img));
       }
     });
     Promise.all([
-      loadDecodedImage(NOCHE_LOCAL_ASSETS.day, ac.signal).then((img) => {
+      loadDecodedImage(assets.day, ac.signal).then((img) => {
         if (!ac.signal.aborted) imagesRef.current.day = img;
         return img;
       }),
-      loadDecodedImage(NOCHE_LOCAL_ASSETS.night, ac.signal).then((img) => {
+      loadDecodedImage(assets.night, ac.signal).then((img) => {
         if (!ac.signal.aborted) imagesRef.current.night = img;
         return img;
       }),
     ]).then(([dayImg, nightImg]) => {
       if (ac.signal.aborted) return;
+      setLoadedAssets(assets);
       clearTimeout(fallbackTimer);
       if (fallbackFired) {
         // Recover slow assets without replaying the entrance over visible content.
@@ -800,7 +815,9 @@ export default function NocheHero({ language }: NocheHeroProps) {
         glResRef.current = glRes;
         setRenderMode("webgl");
       } else {
-        setRenderMode("dom-pieces");
+        // A continuous plate avoids seams between independently moving strips
+        // on devices without WebGL.
+        setRenderMode("plates");
       }
     });
 
@@ -811,7 +828,7 @@ export default function NocheHero({ language }: NocheHeroProps) {
       glResRef.current = null;
       const imgs = imagesRef.current;
       if (imgs.day && imgs.night) {
-        setRenderMode("dom-pieces");
+        setRenderMode("plates");
       } else {
         setRenderMode("css-scene");
       }
@@ -830,7 +847,7 @@ export default function NocheHero({ language }: NocheHeroProps) {
       disposeWebGL2(glResRef.current);
       glResRef.current = null;
     };
-  }, []);
+  }, [assets, viewportMeasured]);
 
   // Paint 8-piece DOM canvases when WebGL2 is unavailable
   useEffect(() => {
@@ -950,7 +967,7 @@ export default function NocheHero({ language }: NocheHeroProps) {
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={NOCHE_LOCAL_ASSETS.day}
+                src={assets.day}
                 alt=""
                 crossOrigin="anonymous"
                 draggable={false}
@@ -959,7 +976,7 @@ export default function NocheHero({ language }: NocheHeroProps) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 ref={plateNightRef}
-                src={NOCHE_LOCAL_ASSETS.night}
+                src={assets.night}
                 alt=""
                 crossOrigin="anonymous"
                 draggable={false}
@@ -979,7 +996,7 @@ export default function NocheHero({ language }: NocheHeroProps) {
           {facadeReady ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
-              src={NOCHE_LOCAL_ASSETS.facade}
+              src={assets.facade}
               alt=""
               crossOrigin="anonymous"
               draggable={false}
@@ -1005,7 +1022,7 @@ export default function NocheHero({ language }: NocheHeroProps) {
           {facadeReady ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
-              src={NOCHE_LOCAL_ASSETS.facade}
+              src={assets.facade}
               alt=""
               crossOrigin="anonymous"
               draggable={false}

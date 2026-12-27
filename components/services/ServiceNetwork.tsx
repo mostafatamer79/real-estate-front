@@ -2,39 +2,47 @@
 
 import { useId, useRef, useState, type CSSProperties } from "react";
 import { ShoppingBag, type LucideIcon } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { spiderSpring } from "./SpiderTransition";
+import SpiderBackground from "./SpiderBackground";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
 import styles from "./service-network.module.css";
 
-interface NetworkCategory { id: string; title: string; icon: LucideIcon }
+interface NetworkCategory { id: string; title: string; icon: LucideIcon; status?: string }
 interface ServiceNetworkProps {
   categories: NetworkCategory[];
   selectedId: string;
   onSelect: (id: string) => void;
   label: string;
 }
-const nodes = [[50, 13], [22, 35], [78, 35], [22, 81], [78, 81]] as const;
+const nodes = [[50, 14], [19, 36], [81, 36], [23, 80], [77, 80]] as const;
 const connections = nodes.map(([x, y]) => `M 50 50 Q 50 ${(50 + y) / 2} ${x} ${y}`);
 
 export default function ServiceNetwork({ categories, selectedId, onSelect, label }: ServiceNetworkProps) {
   const { language } = useLanguage();
   const ar = language === "ar";
-  const [expanded, setExpanded] = useState(false);
+  const reduced = useReducedMotion();
+  const [expanded, setExpanded] = useState(true);
   const [pulse, setPulse] = useState(0);
   const hub = useRef<HTMLButtonElement>(null);
   const branchesId = useId();
   const FeaturedIcon = categories.find(category => category.id === selectedId)?.icon ?? ShoppingBag;
   const primary = categories.slice(0, nodes.length);
   const custom = categories.slice(nodes.length);
-  const hint = expanded ? (ar ? "إخفاء الخدمات" : "Hide services") : (ar ? "اكتشف الخدمات" : "Explore services");
+  const hint = expanded ? (ar ? "اختر قسم الخدمة" : "Choose a category") : (ar ? "اكتشف الخدمات" : "Explore services");
 
   const renderNode = (category: NetworkCategory, style?: CSSProperties) => (
-    <Button key={category.id} type="button" variant="outline" className={styles.node} style={style}
-      aria-pressed={category.id === selectedId} aria-controls="selected-service"
+    <div key={category.id} className={styles.nodeSlot} style={style}>
+    <Button asChild variant="outline" className={styles.node}><motion.button type="button" layoutId={`service-hub-${category.id}`}
+      transition={{ layout: reduced ? { duration: 0 } : spiderSpring }} style={{ borderRadius: 12 }}
+      aria-pressed={category.id === selectedId} aria-controls="service-spider"
       onClick={() => { onSelect(category.id); setPulse(value => value + 1); }}>
       <category.icon aria-hidden="true" className="size-4" />
       <span>{category.title}</span>
-    </Button>
+      {category.status === "soon" && <small className={styles.soon}>{ar ? "قريبًا" : "Soon"}</small>}
+    </motion.button></Button>
+    </div>
   );
 
   return (
@@ -45,6 +53,7 @@ export default function ServiceNetwork({ categories, selectedId, onSelect, label
           hub.current?.focus();
         }
       }}>
+      <SpiderBackground />
       {pulse > 0 && <span key={pulse} className={styles.ripple} aria-hidden="true" />}
       <div key={selectedId} className={styles.backdropIcon} aria-hidden="true">
         <FeaturedIcon strokeWidth={1.1} />

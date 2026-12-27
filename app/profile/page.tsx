@@ -87,7 +87,7 @@ export default function ProfilePage() {
   const [verificationOpen, setVerificationOpen] = useState(false);
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 1024px)');
-    const sync = () => setVerificationOpen(desktop.matches);
+    const sync = () => setVerificationOpen(desktop.matches || window.location.hash === '#profile-license-upload');
     sync(); desktop.addEventListener('change', sync);
     return () => desktop.removeEventListener('change', sync);
   }, []);
@@ -95,6 +95,7 @@ export default function ProfilePage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [isUploadingLicense, setIsUploadingLicense] = useState(false);
+  const [providerDestination, setProviderDestination] = useState('');
   const [operationError, setOperationError] = useState('');
   const [brokenAvatar, setBrokenAvatar] = useState<string | null>(null);
   const mounted = useRef(true);
@@ -239,7 +240,7 @@ export default function ProfilePage() {
     setIsSaving(true);
     let basicSaved = false;
     try {
-      const plan = profileUpdatePlan(user.role || Role.USER, data);
+      const plan = profileUpdatePlan(user.role || Role.USER, data, providerDestination);
       const saved = await api.put('/user/profile', plan.profile, { signal: controller.signal });
       let updated = readUpdatedUser(saved.data);
       basicSaved = true;
@@ -255,10 +256,26 @@ export default function ProfilePage() {
           ? (isAr ? 'تم إرسال طلب الرخصة للمراجعة. سيبقى نوع حسابك الحالي حتى الاعتماد.' : 'Your license application was submitted for review. Your current account type stays active until approval.')
           : t('wallet.saveSuccess'),
       });
-      router.push('/details');
+      if (plan.continueTo) {
+        router.push(plan.continueTo);
+      } else if (plan.application && !updated.licenseDocument) {
+        setVerificationOpen(true);
+        requestAnimationFrame(() => {
+          const upload = document.getElementById('profile-license-upload');
+          upload?.closest('label')?.scrollIntoView({ block: 'center' });
+          upload?.focus({ preventScroll: true });
+        });
+      } else {
+        router.push('/details');
+      }
     } catch (error: unknown) {
       if (controller.signal.aborted || !mounted.current) return;
       if (error instanceof ProfileCompletionError) {
+        if (error.code === 'registration_required') {
+          setOperationError(isAr ? 'أدخل رقم السجل التجاري للشركة أو المكتب.' : 'Enter the company or office commercial registration number.');
+          document.getElementById('profile-cr-number')?.focus();
+          return;
+        }
         setOperationError(error.code === 'role_requires_contact'
           ? (isAr ? 'يتطلب هذا النوع من الحسابات التواصل مع الإدارة.' : 'This account type requires contacting the administration.')
           : error.code === 'license_required'
@@ -317,7 +334,7 @@ export default function ProfilePage() {
       case Role.OWNER:
         return t('profile.role.owner');
       case Role.AGENT:
-        return isAr ? 'وكيل عقاري' : 'Real estate agent';
+        return t('profile.role.agent');
       case Role.LAWYER:
         return t('profile.role.lawyer');
       case Role.NOTARY:
@@ -596,6 +613,7 @@ export default function ProfilePage() {
           {/* Right Column: Editable Account Details Form */}
           <section className={styles.formContainer} aria-label={isAr ? 'بيانات الحساب' : 'Account form'}>
             {operationError && <div role="alert" className={styles.operationError}>{operationError}</div>}
+            {providerDestination && <p className={styles.operationHint}>{isAr ? 'احفظ بياناتك للمتابعة إلى طلب مزود الخدمة. سيظل نوع حسابك الحالي كما هو.' : 'Save your details to continue to the provider application. Your account role stays unchanged.'}</p>}
             {roleAction === 'apply' && <p className={styles.operationHint}>{isAr ? 'سيُرسل طلب اعتماد. سيبقى نوع حسابك الحالي حتى الموافقة.' : 'An application will be submitted. Your current account type stays active until approval.'}</p>}
             {roleAction === 'contact' && <p className={styles.operationHint}>{isAr ? 'هذا النوع من الحسابات يحتاج التواصل مع الإدارة.' : 'This account type requires contacting the administration.'} <Link href="/customerservice/support">{isAr ? 'التواصل مع الدعم' : 'Contact support'}</Link></p>}
             <p className={styles.operationHint} role="status">{hasUnsavedChanges ? (isAr ? 'لديك تغييرات لم تُحفظ بعد.' : 'You have unsaved changes.') : ''}</p>
@@ -653,7 +671,7 @@ export default function ProfilePage() {
                     </label>
                     <select
                       id="profile-role"
-                      value={
+                      value={providerDestination ? 'provider_' + providerDestination :
                         [
                           Role.LAWYER,
                           Role.NOTARY,
@@ -666,19 +684,11 @@ export default function ProfilePage() {
                       }
                       onChange={(e) => {
                         const val = e.target.value;
-                        if (val === 'service_provider') {
-                          if (
-                            ![
-                              Role.LAWYER,
-                              Role.NOTARY,
-                              Role.LEGAL_CONSULTANT,
-                              Role.ENGINEERING_OFFICE,
-                              Role.OTHER,
-                            ].includes(selectedRole as Role)
-                          ) {
-                            setValue('role', Role.LAWYER, { shouldDirty: true });
-                          }
+                        if (val.startsWith('provider_')) {
+                          setProviderDestination(val.slice('provider_'.length));
+                          setValue('role', user.role);
                         } else {
+                          setProviderDestination('');
                           setValue('role', val as Role, { shouldDirty: true });
                         }
                       }}
@@ -686,10 +696,15 @@ export default function ProfilePage() {
                     >
                       <option value={Role.USER}>{t('profile.role.user')}</option>
                       <option value={Role.OWNER}>{t('profile.role.owner')}</option>
-                      <option value={Role.AGENT}>{isAr ? 'وكيل عقاري' : 'Real estate agent'}</option>
-                      <option value={Role.BROKER}>{t('profile.role.broker')}</option>
-                      <option value="service_provider">{t('profile.role.serviceProvider')}</option>
-                      {selectedRole && ![Role.USER, Role.OWNER, Role.AGENT, Role.BROKER, Role.LAWYER, Role.NOTARY, Role.LEGAL_CONSULTANT, Role.ENGINEERING_OFFICE, Role.OTHER].includes(selectedRole) && <option value={selectedRole}>{selectedRole === Role.REAL_ESTATE_OFFICE ? t('profile.role.office') : selectedRole}</option>}
+                      {user.role === Role.REAL_ESTATE_OFFICE && <option value={user.role} disabled>{roleDisplayTitle} — {isAr ? 'نوع الحساب الحالي' : 'Current account type'}</option>}
+                      <option value={Role.AGENT}>{t('profile.role.agent')}</option>
+                      <option value={Role.BROKER}>{isAr ? 'وسيط عقاري / شركة عقارية' : 'Real estate broker / company'}</option>
+                      {isServiceProviderRole && <option value="service_provider" disabled>{t('profile.role.serviceProvider')}</option>}
+                      <option value="provider_legal">{isAr ? 'مزود خدمات قانونية' : 'Legal service provider'}</option>
+                      <option value="provider_marketing">{isAr ? 'مزود خدمات تسويق' : 'Marketing service provider'}</option>
+                      <option value="provider_services">{isAr ? 'مزود خدمات عامة' : 'General service provider'}</option>
+                      {selectedRole === Role.VIEWER && <option value={Role.VIEWER}>{isAr ? 'مشاهد' : 'Viewer'}</option>}
+                      {selectedRole && ![Role.VIEWER, Role.USER, Role.OWNER, Role.AGENT, Role.REAL_ESTATE_OFFICE, Role.BROKER, Role.LAWYER, Role.NOTARY, Role.LEGAL_CONSULTANT, Role.ENGINEERING_OFFICE, Role.OTHER].includes(selectedRole) && <option value={selectedRole}>{selectedRole === Role.REAL_ESTATE_OFFICE ? t('profile.role.office') : selectedRole}</option>}
                     </select>
                   </div>
 
@@ -746,7 +761,7 @@ export default function ProfilePage() {
               </div>
 
               {/* Chapter 02: Professional Licensing & Registrations */}
-              {hasLicenseRole && (
+              {!providerDestination && [Role.AGENT, Role.BROKER, Role.REAL_ESTATE_OFFICE].includes(selectedRole) && (
                 <div className={styles.ruledChapter}>
                   <div className={styles.chapterTitleBar}>
                     <span className={styles.chapterIndex}>02</span>
@@ -756,7 +771,7 @@ export default function ProfilePage() {
                   </div>
 
                   <div className={styles.fieldsGrid}>
-                    {/* Individual vs Office Toggle */}
+                    {selectedRole === Role.BROKER && (
                     <div className={styles.fieldGroup}>
                       <label className={styles.fieldLabel}>
                         <Building2 className="w-4 h-4 text-[var(--pf-gold)]" />
@@ -767,9 +782,6 @@ export default function ProfilePage() {
                         value={selectedBrokerType}
                         onValueChange={(val) => {
                           setValue('brokerType', val as 'individual' | 'office', { shouldDirty: true });
-                          setValue('role', val === 'office' ? Role.REAL_ESTATE_OFFICE : Role.BROKER, {
-                            shouldDirty: true,
-                          });
                         }}
                         className={styles.radioOptionsRow}
                       >
@@ -793,11 +805,12 @@ export default function ProfilePage() {
                         >
                           <RadioGroupItem value="office" id="broker-office" />
                           <Label htmlFor="broker-office" className="cursor-pointer font-semibold">
-                            {t('profile.brokerType.office')}
+                            {isAr ? 'شركة / مكتب' : 'Company / office'}
                           </Label>
                         </label>
                       </RadioGroup>
                     </div>
+                    )}
 
                     {/* License Input Fields */}
                     <div className={`${styles.fieldsGrid} ${styles.fieldsGridTwo}`}>
@@ -838,7 +851,7 @@ export default function ProfilePage() {
                         />
                       </div>
 
-                      {selectedBrokerType === 'office' && (
+                      {selectedRole !== Role.AGENT && selectedBrokerType === 'office' && (
                         <div className={styles.fieldGroup}>
                           <label htmlFor="profile-cr-number" className={styles.fieldLabel}>
                             <span>{t('profile.license.cr')}</span>
@@ -988,6 +1001,12 @@ export default function ProfilePage() {
                 </div>
               </div>
 
+              <div className={styles.providerEntry}>
+                <Briefcase aria-hidden="true" className="h-5 w-5" />
+                <div><h3>{isAr ? 'خدماتك على المنصة' : 'Your services on the platform'}</h3><p>{isAr ? 'سجّل خدماتك أو افتح مساحة مزود الخدمة لمتابعة طلباتك.' : 'Register your services or open your provider workspace to follow requests.'}</p></div>
+                <Link href="/service-providers" className={styles.secondaryActionButton}>{isServiceProviderRole ? (isAr ? 'مساحة مزود الخدمة' : 'Provider workspace') : (isAr ? 'انضم كمزود خدمة' : 'Join as a provider')}</Link>
+              </div>
+
               {/* Form Actions Footer */}
               <div className={styles.formActionsBar}>
                 {selectedRole === Role.REAL_ESTATE_OFFICE ? (
@@ -1015,7 +1034,7 @@ export default function ProfilePage() {
                   ) : (
                     <>
                       <Save className="w-4 h-4" />
-                      <span>{t('profile.save')}</span>
+                      <span>{providerDestination ? (isAr ? 'حفظ ومتابعة تسجيل المزود' : 'Save and continue provider registration') : t('profile.save')}</span>
                     </>
                   )}
                 </button>

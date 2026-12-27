@@ -4,15 +4,14 @@ import { useState, useEffect, useRef } from "react";
 import {
   ArrowLeft,
   Phone,
-  Info,
   X,
   Mail,
   Loader2,
   Globe,
 } from "lucide-react";
+import CustomerServiceLinkLabel from "@/components/auth/CustomerServiceLinkLabel";
 import Link from 'next/link';
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import { useLanguage } from "@/context/LanguageContext";
 import { useSettings } from "@/context/SettingsContext";
 import { hapticSuccess, hapticError } from "@/lib/haptics";
@@ -21,7 +20,7 @@ import { safeReturnTo } from "@/lib/auth-navigation";
 import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { otpDeadline } from "@/lib/otp-expiry";
 import { getApiUrl } from "@/lib/api";
-import LoginCinematicArt from "./LoginCinematicArt";
+import AuthFrame from "./AuthFrame";
 import styles from "./sign-in.module.css";
 
 interface SignInProps {
@@ -42,13 +41,13 @@ export default function SignIn({ onClose, next: nextProp }: SignInProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isCinemaActive, setIsCinemaActive] = useState(false);
+
 
   const router = useRouter();
   const { t, language, toggleLanguage } = useLanguage();
   const { settings } = useSettings();
   const loginConfig = settings.loginConfig;
-  const phoneLoginEnabled = true;
+  const phoneLoginEnabled = false; // The server currently supports email OTP only.
   const emailStatus = loginConfig.emailStatus || (loginConfig.emailEnabled ? 'enabled' : 'hidden');
   const phoneStatus = loginConfig.phoneStatus || (loginConfig.phoneEnabled ? 'enabled' : 'soon');
   const effectivePhoneEnabled = phoneStatus === 'enabled' && phoneLoginEnabled;
@@ -81,25 +80,11 @@ export default function SignIn({ onClose, next: nextProp }: SignInProps) {
   }, []);
 
   useEffect(() => {
-    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const updateCinemaState = () => {
-      setIsCinemaActive(!document.hidden && !motionQuery.matches);
-    };
-
-    updateCinemaState();
-    document.addEventListener("visibilitychange", updateCinemaState);
-    motionQuery.addEventListener("change", updateCinemaState);
-
-    return () => {
-      document.removeEventListener("visibilitychange", updateCinemaState);
-      motionQuery.removeEventListener("change", updateCinemaState);
-    };
-  }, []);
-
-  useEffect(() => {
     const queryNext = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('next') : null;
     const next = safeReturnTo(nextProp || queryNext);
+    sessionStorage.removeItem('providerRegistrationReturn');
     if (next) sessionStorage.setItem('authReturnTo', next);
+    else sessionStorage.removeItem('authReturnTo');
     const token = localStorage.getItem('token');
     if (token) {
       const storedUser = localStorage.getItem('user');
@@ -114,7 +99,7 @@ export default function SignIn({ onClose, next: nextProp }: SignInProps) {
           if (u.role === 'admin') {
             router.replace('/details');
           } else {
-            if (u.firstName && u.lastName) {
+            if (typeof u.firstName === 'string' && u.firstName.trim()) {
               router.replace('/details');
             } else {
               router.replace('/profile');
@@ -256,6 +241,9 @@ export default function SignIn({ onClose, next: nextProp }: SignInProps) {
       }
 
       if (!response.ok) {
+        if (data?.message === 'auth.account_inactive') {
+          throw new Error(language === 'ar' ? 'الحساب غير نشط. تواصل مع خدمة العملاء لاستعادة الدخول.' : 'This account is inactive. Contact support to restore access.');
+        }
         throw new Error(data?.message || t('login.error.generic'));
       }
 
@@ -295,326 +283,242 @@ export default function SignIn({ onClose, next: nextProp }: SignInProps) {
   const activeMethodEnabled = isPhoneMode ? effectivePhoneEnabled : effectiveEmailEnabled;
   const isFormValid = activeMethodEnabled;
 
-  // Always use the light brand mark on the dark architectural scrim
-  const logoSrc = settings.logoWhiteUrl || "/icons/white.png";
+  const showMethods = emailStatus !== "hidden" && phoneStatus !== "hidden";
 
   return (
-    <div
-      dir={language === "ar" ? "rtl" : "ltr"}
-      className={`${styles.loginOverlay} ${isCinemaActive ? styles.cinemaActive : ""} ${isConfirmed ? styles.confirmed : ""}`}
-    >
-      <div className={styles.frameBackdrop} aria-hidden="true">
-        <Image
-          unoptimized
-          priority
-          src="/artworks/banan/unique-courtyard.png"
-          width={1672}
-          height={941}
-          alt={
-            language === "ar"
-              ? "فيلا بحدائق متدرجة وفناء ومسبح في الجبال"
-              : "Architectural villa with terraced gardens, courtyard, and pool"
-          }
-          className={styles.backdropImage}
-        />
-      </div>
-      <div className={styles.frameScrim} aria-hidden="true" />
+    <AuthFrame>
+      <nav className={styles.navActions} aria-label={language === "ar" ? "أدوات التنقل" : "Sign-in navigation"}>
+        <button
+          type="button"
+          onClick={handleBack}
+          className={styles.backLinkBtn}
+          aria-label={t("common.back")}
+        >
+          <ArrowLeft className={`w-4 h-4 shrink-0 ${language === "en" ? "" : "rotate-180"}`} aria-hidden="true" />
+          <span>{t("common.back")}</span>
+        </button>
 
-      <div className={styles.framePage}>
-        <header className={styles.frameHeader}>
-          <div className={styles.brandAnchor}>
-            <Image
-              unoptimized
-              src={logoSrc}
-              alt={t("project.name")}
-              width={132}
-              height={36}
-              priority
-              className={styles.brandLogo}
-            />
-            <span className={styles.brandText}>
-              <span className={styles.brandName}>{t("project.name")}</span>
-              <span className={styles.brandSub} lang="en">
-                DIGITAL BROKERAGE
-              </span>
-            </span>
-          </div>
+        <button
+          type="button"
+          onClick={toggleLanguage}
+          className={styles.headerActionBtn}
+          aria-label={language === "ar" ? "Switch to English" : "التبديل إلى العربية"}
+        >
+          <Globe className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{language === "ar" ? "EN" : "عربي"}</span>
+        </button>
 
-          <nav className={styles.navActions} aria-label={language === "ar" ? "أدوات التنقل" : "Sign-in navigation"}>
-            <button
-              type="button"
-              onClick={handleBack}
-              className={styles.backLinkBtn}
-              aria-label={t("common.back")}
-            >
-              <ArrowLeft className={`w-4 h-4 shrink-0 ${language === "en" ? "" : "rotate-180"}`} aria-hidden="true" />
-              <span>{t("common.back")}</span>
-            </button>
+        <button
+          type="button"
+          onClick={handleClose}
+          aria-label={language === "ar" ? "إغلاق تسجيل الدخول" : "Close sign in"}
+          className={styles.closeButton}
+        >
+          <X className="w-5 h-5 shrink-0" aria-hidden="true" />
+        </button>
+      </nav>
 
-            <button
-              type="button"
-              onClick={toggleLanguage}
-              className={styles.headerActionBtn}
-              aria-label={language === "ar" ? "Switch to English" : "التبديل إلى العربية"}
-            >
-              <Globe className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{language === "ar" ? "EN" : "عربي"}</span>
-            </button>
+      <section className={styles.frameCard} aria-labelledby="signin-heading">
+        <div className={styles.headingBlock}>
+          <h1 id="signin-heading" className={styles.headingTitle}>
+            {language === "ar" ? "تسجيل الدخول" : "Sign in"}
+          </h1>
+          <p id="login-method-note" className={styles.headingSubtitle}>
+            {isPhoneMode ? t("login.info.phone") : t("login.info.email")}
+          </p>
+        </div>
 
-            <Link
-              href="/customerservice"
-              onClick={(event) => {
-                if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-                  pendingRequest.current?.abort();
-                  setIsConfirmed(false);
-                }
-              }}
-              className={styles.customerServiceLink}
-            >
-              {t("header.customerService")}
-            </Link>
-
-            <button
-              type="button"
-              onClick={handleClose}
-              aria-label={language === "ar" ? "إغلاق تسجيل الدخول" : "Close sign in"}
-              className={styles.closeButton}
-            >
-              <X className="w-5 h-5 shrink-0" aria-hidden="true" />
-            </button>
-          </nav>
-        </header>
-
-        <div className={styles.frameStage}>
-          <section
-            className={styles.frameStory}
-            aria-label={language === "ar" ? "سياق المشهد" : "Architectural context"}
+        {showMethods && (
+          <div
+            role="tablist"
+            aria-label={language === "ar" ? "طريقة تسجيل الدخول" : "Sign-in method"}
+            className={styles.tabList}
           >
-            <span className={styles.storyEyebrow}>
-              {language === "ar" ? "كل التفاصيل، في مكانك." : "Every detail, in your space."}
-            </span>
-            <h2 className={styles.storyHeading}>
-              {language === "ar" ? (
+            {effectiveEmailEnabled ? (
+              <button
+                ref={emailTabRef}
+                id="tab-email"
+                type="button"
+                role="tab"
+                aria-selected={!isPhoneMode}
+                aria-controls="panel-login-form"
+                tabIndex={!isPhoneMode ? 0 : -1}
+                onClick={() => {
+                  setIsPhoneMode(false);
+                  setError(null);
+                }}
+                onKeyDown={(e) => handleTabKeyDown(e, "email")}
+                disabled={isLoading}
+                className={`${styles.tabButton} ${!isPhoneMode ? styles.tabButtonActive : ""}`}
+              >
+                <Mail className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t("login.tab.email")}</span>
+              </button>
+            ) : emailStatus === "soon" ? (
+              <div className={styles.tabSoonContainer}>
+                <div className={styles.tabButtonDisabled}>
+                  <Mail className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{t("login.tab.email")}</span>
+                </div>
+                <span className={styles.soonPill}>{t("common.soon")}</span>
+              </div>
+            ) : null}
+
+            {effectivePhoneEnabled ? (
+              <button
+                ref={phoneTabRef}
+                id="tab-phone"
+                type="button"
+                role="tab"
+                aria-selected={isPhoneMode}
+                aria-controls="panel-login-form"
+                tabIndex={isPhoneMode ? 0 : -1}
+                onClick={() => {
+                  setIsPhoneMode(true);
+                  setError(null);
+                }}
+                onKeyDown={(e) => handleTabKeyDown(e, "phone")}
+                disabled={isLoading}
+                className={`${styles.tabButton} ${isPhoneMode ? styles.tabButtonActive : ""}`}
+              >
+                <Phone className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t("login.tab.phone")}</span>
+              </button>
+            ) : (
+              <div className={styles.tabSoonContainer}>
+                <div className={styles.tabButtonDisabled}>
+                  <Phone className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{t("login.tab.phone")}</span>
+                </div>
+                <span className={styles.soonPill}>{t("common.soon")}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {!effectiveEmailEnabled && !effectivePhoneEnabled && (
+          <p role="status" className={styles.noteBox}>
+            {language === "ar"
+              ? "تسجيل الدخول غير متاح حاليًا. تواصل مع خدمة العملاء للمساعدة."
+              : "Sign in is currently unavailable. Contact customer service for help."}
+          </p>
+        )}
+
+        <form
+          role={activeMethodEnabled && showMethods ? "tabpanel" : undefined}
+          aria-labelledby={activeMethodEnabled && showMethods ? (isPhoneMode ? "tab-phone" : "tab-email") : undefined}
+          id="panel-login-form"
+          onSubmit={handleSubmit}
+          className={styles.form} data-confirmed={isConfirmed}
+        >
+          <div className={styles.fieldGroup}>
+            <label htmlFor={isPhoneMode ? 'login-phone' : 'login-email'} className={styles.label}>
+              {isPhoneMode ? t("login.tab.phone") : t("login.tab.email")}
+            </label>
+
+            <div className={styles.inputWrapper} data-invalid={Boolean(error) || undefined}>
+              {isPhoneMode ? (
                 <>
-                  حين يصبح المكان <em>نقطة البداية.</em>
+                  <div
+                    className={styles.phonePrefix}
+                    aria-label={language === "ar" ? "رمز الدولة السعودية" : "Saudi Arabia country code"}
+                  >
+                    <span className={styles.flagIcon} aria-hidden="true">
+                      🇸🇦
+                    </span>
+                    <span dir="ltr">+966</span>
+                  </div>
+                  <input
+                    id="login-phone"
+                    ref={inputRef}
+                    type="tel"
+                    dir="ltr"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    disabled={isLoading || !activeMethodEnabled}
+                    className={styles.textInput}
+                    placeholder={t("login.placeholder.phone")}
+                    autoComplete="tel"
+                    aria-describedby="login-method-note"
+                    aria-invalid={Boolean(error)}
+                    required
+                  />
                 </>
               ) : (
                 <>
-                  Where every space <em>begins.</em>
+                  <Mail className={styles.fieldIcon} aria-hidden="true" />
+                  <input
+                    id="login-email"
+                    ref={inputRef}
+                    type="email"
+                    dir="ltr"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    disabled={isLoading || !activeMethodEnabled}
+                    className={styles.textInput}
+                    placeholder={t("login.placeholder.email")}
+                    autoComplete="email"
+                    aria-describedby="login-method-note"
+                    aria-invalid={Boolean(error)}
+                    required
+                  />
                 </>
               )}
-            </h2>
-            <p className={styles.storyCopy}>
-              {language === "ar"
-                ? "بوابة دخول هادئة تربطك بالوحدات السكنية، الخدمات الاستشارية، ومتابعة طلباتك بخطوة تحقق سريعة."
-                : "A calm entry point connecting you with curated residences, advisory services, and request tracking."}
-            </p>
-
-            <LoginCinematicArt language={language} />
-          </section>
-
-          <section className={styles.frameCard} aria-labelledby="signin-heading">
-            <div className={styles.headingBlock}>
-              <h1 id="signin-heading" className={styles.headingTitle}>
-                {language === "ar" ? "خطوتك التالية، تبدأ هنا." : "Your next chapter starts here."}
-              </h1>
-              <p className={styles.headingSubtitle}>
-                {isPhoneMode ? t("login.info.phone") : t("login.info.email")}
-              </p>
             </div>
+          </div>
 
-            {(emailStatus !== "hidden" || phoneStatus !== "hidden") && (
-              <div
-                role="tablist"
-                aria-label={language === "ar" ? "طريقة تسجيل الدخول" : "Sign-in method"}
-                className={styles.tabList}
-              >
-                {effectiveEmailEnabled ? (
-                  <button
-                    ref={emailTabRef}
-                    id="tab-email"
-                    type="button"
-                    role="tab"
-                    aria-selected={!isPhoneMode}
-                    aria-controls="panel-login-form"
-                    tabIndex={!isPhoneMode ? 0 : -1}
-                    onClick={() => {
-                      setIsPhoneMode(false);
-                      setError(null);
-                    }}
-                    onKeyDown={(e) => handleTabKeyDown(e, "email")}
-                    disabled={isLoading}
-                    className={`${styles.tabButton} ${!isPhoneMode ? styles.tabButtonActive : ""}`}
-                  >
-                    <Mail className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{t("login.tab.email")}</span>
-                  </button>
-                ) : emailStatus === "soon" ? (
-                  <div className={styles.tabSoonContainer}>
-                    <div className={styles.tabButtonDisabled}>
-                      <Mail className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>{t("login.tab.email")}</span>
-                    </div>
-                    <span className={styles.soonPill}>{t("common.soon")}</span>
-                  </div>
-                ) : null}
+          {error && (
+            <div role="alert" className={styles.errorAlert}>
+              <p>{error}</p>
+            </div>
+          )}
 
-                {effectivePhoneEnabled ? (
-                  <button
-                    ref={phoneTabRef}
-                    id="tab-phone"
-                    type="button"
-                    role="tab"
-                    aria-selected={isPhoneMode}
-                    aria-controls="panel-login-form"
-                    tabIndex={isPhoneMode ? 0 : -1}
-                    onClick={() => {
-                      setIsPhoneMode(true);
-                      setError(null);
-                    }}
-                    onKeyDown={(e) => handleTabKeyDown(e, "phone")}
-                    disabled={isLoading}
-                    className={`${styles.tabButton} ${isPhoneMode ? styles.tabButtonActive : ""}`}
-                  >
-                    <Phone className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{t("login.tab.phone")}</span>
-                  </button>
-                ) : phoneStatus === "soon" ? (
-                  <div className={styles.tabSoonContainer}>
-                    <div className={styles.tabButtonDisabled}>
-                      <Phone className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>{t("login.tab.phone")}</span>
-                    </div>
-                    {loginConfig.phoneLabel && (
-                      <span className={styles.soonPill}>
-                        {phoneLoginEnabled ? loginConfig.phoneLabel : t("common.soon")}
-                      </span>
-                    )}
-                  </div>
-                ) : null}
-              </div>
+          <button
+            type="submit"
+            disabled={!isFormValid || isLoading}
+            className={styles.submitBtn}
+          >
+            {isLoading ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin shrink-0" aria-hidden="true" />
+                <span>{t("login.sending")}</span>
+              </>
+            ) : (
+              <>
+                <span>{t("login.submit")}</span>
+                <ArrowLeft
+                  className={`w-4 h-4 shrink-0 ${language === "en" ? "rotate-180" : ""}`}
+                  aria-hidden="true"
+                />
+              </>
             )}
+          </button>
+        </form>
 
-            {!effectiveEmailEnabled && !effectivePhoneEnabled && (
-              <p role="status" className={styles.noteBox}>
-                {language === "ar"
-                  ? "تسجيل الدخول غير متاح حاليًا. تواصل مع خدمة العملاء للمساعدة."
-                  : "Sign in is currently unavailable. Contact customer service for help."}
-              </p>
-            )}
-
-            <form
-              role={activeMethodEnabled ? "tabpanel" : undefined}
-              aria-labelledby={activeMethodEnabled ? (isPhoneMode ? "tab-phone" : "tab-email") : undefined}
-              id="panel-login-form"
-              onSubmit={handleSubmit}
-              className={styles.form}
+        {isGlobalFreeTrial && (
+          <div className={styles.freeTrialWrapper}>
+            <button
+              type="button"
+              onClick={handleFreeTrialContinue}
+              className={styles.freeTrialBtn}
             >
-              <div className={styles.fieldGroup}>
-                <label htmlFor={isPhoneMode ? 'login-phone' : 'login-email'} className={styles.label}>
-                  {isPhoneMode ? t("login.tab.phone") : t("login.tab.email")}
-                </label>
-
-                <div className={styles.inputWrapper} data-invalid={Boolean(error) || undefined}>
-                  {isPhoneMode ? (
-                    <>
-                      <div
-                        className={styles.phonePrefix}
-                        aria-label={language === "ar" ? "رمز الدولة السعودية" : "Saudi Arabia country code"}
-                      >
-                        <span className={styles.flagIcon} aria-hidden="true">
-                          🇸🇦
-                        </span>
-                        <span dir="ltr">+966</span>
-                      </div>
-                      <input
-                        id="login-phone"
-                        ref={inputRef}
-                        type="tel"
-                        dir="ltr"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        disabled={isLoading || !activeMethodEnabled}
-                        className={styles.textInput}
-                        placeholder={t("login.placeholder.phone")}
-                        autoComplete="tel"
-                        aria-describedby="login-method-note"
-                        aria-invalid={Boolean(error)}
-                        required
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <Mail className={styles.fieldIcon} aria-hidden="true" />
-                      <input
-                        id="login-email"
-                        ref={inputRef}
-                        type="email"
-                        dir="ltr"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        disabled={isLoading || !activeMethodEnabled}
-                        className={styles.textInput}
-                        placeholder={t("login.placeholder.email")}
-                        autoComplete="email"
-                        aria-describedby="login-method-note"
-                        aria-invalid={Boolean(error)}
-                        required
-                      />
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {error && (
-                <div role="alert" className={styles.errorAlert}>
-                  <p className={styles.errorMessage}>{error}</p>
-                </div>
-              )}
-
-              <div id="login-method-note" className={styles.noteBox}>
-                <Info className={styles.noteIcon} aria-hidden="true" />
-                <p className={styles.noteText}>
-                  {isPhoneMode ? t("login.note.phone") : t("login.note.email")}
-                </p>
-              </div>
-
-              <button
-                type="submit"
-                disabled={!isFormValid || isLoading}
-                className={styles.submitBtn}
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin shrink-0" aria-hidden="true" />
-                    <span>{t("login.sending")}</span>
-                  </>
-                ) : (
-                  <>
-                    <span>{t("login.submit")}</span>
-                    <ArrowLeft
-                      className={`w-4 h-4 shrink-0 ${language === "en" ? "rotate-180" : ""}`}
-                      aria-hidden="true"
-                    />
-                  </>
-                )}
-              </button>
-            </form>
-
-            {isGlobalFreeTrial && (
-              <div className={styles.freeTrialWrapper}>
-                <button
-                  type="button"
-                  onClick={handleFreeTrialContinue}
-                  className={styles.freeTrialBtn}
-                >
-                  {t("login.continueWithoutLogin") || "تصفح بدون تسجيل دخول"}
-                </button>
-              </div>
-            )}
-          </section>
-        </div>
-      </div>
-    </div>
+              {t("login.continueWithoutLogin") || "تصفح بدون تسجيل دخول"}
+            </button>
+          </div>
+        )}
+        <Link
+          href="/customerservice"
+          onClick={(event) => {
+            if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+              pendingRequest.current?.abort();
+              setIsConfirmed(false);
+            }
+          }}
+          className={styles.customerServiceLink}
+        >
+          <CustomerServiceLinkLabel />
+        </Link>
+      </section>
+    </AuthFrame>
   );
 }

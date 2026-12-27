@@ -39,7 +39,7 @@
 
   font-family: 'AtlasPlex', var(--font-geist-sans), Tahoma, sans-serif;
   color: var(--text);
-  background: var(--bg);
+  background: transparent;
   font-size: 13px;
   line-height: 1.65;
   min-height: calc(100dvh - 64px);

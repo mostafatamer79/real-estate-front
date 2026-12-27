@@ -7,7 +7,12 @@ import { Compass, Maximize2, Minimize2, Minus, Plus, RefreshCw } from 'lucide-re
 import styles from './geographic-map.module.css';
 import { ensureNeighborhoodPlaces, NEIGHBORHOOD_PLACES } from './neighborhood-layers';
 
+export interface PropertyMapPin { id: string; title: string; latitude: number; longitude: number }
+const EMPTY_PROPERTIES: PropertyMapPin[] = [];
+
 export interface GeographicMapProps {
+  initialMode?: 'satellite' | 'streets';
+  properties?: PropertyMapPin[];
   latitude?: number;
   longitude?: number;
   showPropertyPin?: boolean;
@@ -145,6 +150,8 @@ function isWebGLSupported(): boolean {
 }
 
 export default function GeographicMap({
+  initialMode = 'satellite',
+  properties = EMPTY_PROPERTIES,
   latitude = 24.7136,
   longitude = 46.6753,
   showPropertyPin = true,
@@ -167,7 +174,7 @@ export default function GeographicMap({
   const onWebGlErrorRef = useRef(onWebGlError);
   onWebGlErrorRef.current = onWebGlError;
 
-  const [mode, setMode] = useState<'satellite' | 'streets'>('satellite');
+  const [mode, setMode] = useState<'satellite' | 'streets'>(initialMode);
   const [is3D, setIs3D] = useState(enable3d);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -332,17 +339,8 @@ export default function GeographicMap({
 
         map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
 
-        // Stop camera on user interactions
-        const stopCamera = (event: { originalEvent?: unknown }) => {
-          if (event.originalEvent && (map.isMoving() || map.isRotating())) {
-            map.stop();
-          }
-        };
-        map.on('dragstart', stopCamera);
-        map.on('rotatestart', stopCamera);
-        map.on('pitchstart', stopCamera);
-        map.on('zoomstart', stopCamera);
-        map.on('touchstart', stopCamera);
+        // MapLibre interrupts camera animations while preserving active gestures.
+        // Calling map.stop() from dragstart also stops its gesture handlers.
 
         map.on('webglcontextlost', (e) => {
           (e as { originalEvent?: Event }).originalEvent?.preventDefault?.();
@@ -449,6 +447,26 @@ export default function GeographicMap({
       mapRef.current = null;
     };
   }, [retryKey]);
+
+  useEffect(() => {
+    const map = mapRef.current, library = maplibreglRef.current;
+    if (!map || !library || isLoading) return;
+    const markers = properties.map(property => {
+      const link = document.createElement('a');
+      link.href = `/offers/${encodeURIComponent(property.id)}`;
+      link.textContent = property.title;
+      link.style.cssText = 'color:#102b46;font-size:16px;line-height:1.7;font-weight:600';
+      return new library.Marker({ color: '#246ba3' })
+        .setLngLat([property.longitude, property.latitude])
+        .setPopup(new library.Popup({ offset: 24 }).setDOMContent(link)).addTo(map);
+    });
+    if (properties.length) {
+      const bounds = new library.LngLatBounds();
+      properties.forEach(property => bounds.extend([property.longitude, property.latitude]));
+      map.fitBounds(bounds, { padding: 72, maxZoom: 16, duration: reducedMotion ? 0 : 300 });
+    }
+    return () => { markers.forEach(marker => marker.remove()); };
+  }, [properties, isLoading, reducedMotion]);
 
   // Update coordinates smoothly without recreating the map
   useEffect(() => {

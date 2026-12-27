@@ -5,7 +5,7 @@ import { hapticTick } from "@/lib/haptics";
 
 import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
-import AnimatedArtwork from "@/components/cinematic/AnimatedArtwork";
+import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,12 +24,14 @@ import {
   RotateCcw
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { offersApi, bookingsApi } from "@/lib/api";
+import { getApiUrl, offersApi, bookingsApi } from "@/lib/api";
 import { Offer as ApiOffer, Booking } from "@/types/api";
 import { User } from "@/types/user";
 import ChatButton from "@/components/chat/chat-button";
 import { SegmentedTabs, SegmentedList, SegmentedTrigger } from "@/components/ui/mobile-tabs";
 import OfferAppointmentsModal from "@/components/modals/offer-appointments-modal";
+import { canPublishOffer } from "@/lib/offer-editor";
+import { useSettings } from "@/context/SettingsContext";
 import { useSectionGuard } from "@/hooks/useSectionGuard";
 import ComingSoonOverlay from "@/components/ComingSoonOverlay";
 import { SaudiRiyalAmount } from "@/components/ui/saudi-riyal";
@@ -107,6 +109,10 @@ export default function OffersPage({ children }: { children?: React.ReactNode } 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const { settings } = useSettings();
+  const agentDepartments = settings.uiFlags?.show_agents_all_departments_access
+    ? settings.textOverrides?.agents_accessible_departments : undefined;
+  const canPublish = canPublishOffer(user, agentDepartments);
   const [activeTab, setActiveTab] = useState<"all" | "my" | "appointments">("all");
 
   // Filter State
@@ -242,7 +248,7 @@ export default function OffersPage({ children }: { children?: React.ReactNode } 
     try {
       setLoading(true);
       setError(null);
-      const response = await offersApi.findAll(localStorage.getItem("token") ? undefined : { isActive: true });
+      const response = await offersApi.findAll({ isActive: true });
       const apiOffers = response.data;
       if (!apiOffers || apiOffers.length === 0) {
         setOffers([]);
@@ -259,7 +265,9 @@ export default function OffersPage({ children }: { children?: React.ReactNode } 
           description: generateDescription(offer),
           area: offer.area,
           price: offer.price,
-          mediaFiles: offer.mediaFiles,
+          mediaFiles: Array.isArray(offer.mediaFiles) ? offer.mediaFiles
+            .filter(url => typeof url === 'string' && /^(?:https?:\/\/|\/(?!\/))/i.test(url))
+            .map(url => url.startsWith('/api/offers/') ? getApiUrl() + url.slice(4) : url) : [],
           timeAgo: generateTimeAgo(offer.createdAt),
           createdAt: offer.createdAt,
           additionalNotes: offer.additionalNotes,
@@ -394,7 +402,7 @@ export default function OffersPage({ children }: { children?: React.ReactNode } 
     const init = () => {
       try {
         const stored = localStorage.getItem('user');
-        if (stored) {
+        if (stored && localStorage.getItem("token")) {
           const parsed = JSON.parse(stored);
           setUser(parsed);
         }
@@ -819,6 +827,15 @@ export default function OffersPage({ children }: { children?: React.ReactNode } 
                 </div>
 
                 <div className={styles.heroBottomBar}>
+                  {canPublish && (
+                    <Link href="/offers/new" className={styles.backButton}>
+                      {isRtl ? 'إضافة إعلان عقاري' : 'Add a property listing'}
+                    </Link>
+                  )}
+                  <Link href="/map" className={styles.backButton}>
+                    <MapPin className="h-4 w-4" aria-hidden="true" />
+                    <span>{isRtl ? 'العروض على الخريطة' : 'Offers on the map'}</span>
+                  </Link>
                   <div className={styles.heroStatsBadge}>
                     <span className={styles.heroStatsNumber}>{filteredOffers.length}</span>
                     <span>{t('offers.resultsCount')}</span>
@@ -839,20 +856,6 @@ export default function OffersPage({ children }: { children?: React.ReactNode } 
                 </div>
               </div>
 
-              {/* 3D Pavilion Artwork Stage — Using NEW /artworks/offers-pavilion-v1.webp exclusively */}
-              <div className={styles.heroArtworkStage}>
-                <div className={styles.artworkContainer}>
-                  <AnimatedArtwork
-                    src="/artworks/offers-pavilion-v1.webp"
-                    alt={isRtl ? "تصور بصري لمجسم جناح العروض العقارية" : "Architectural pavilion concept"}
-                    priority
-                    sizes="(max-width: 1023px) 100vw, 600px"
-                  />
-                </div>
-                <span className={styles.heroArtworkBadge}>
-                  {isRtl ? 'تصور معماري استكشافي' : 'Illustrative architectural pavilion concept'}
-                </span>
-              </div>
             </div>
           </div>
 
@@ -894,7 +897,7 @@ export default function OffersPage({ children }: { children?: React.ReactNode } 
                     className="w-full sm:w-auto"
                     dir={isRtl ? 'rtl' : 'ltr'}
                   >
-                    <SegmentedList className={`${styles.tabsList} grid grid-cols-2 gap-1 w-full sm:w-80`}>
+                    <SegmentedList className={`${styles.tabsList} grid ${canPublish ? "grid-cols-3" : "grid-cols-2"} gap-1 w-full sm:w-80`}>
                       <SegmentedTrigger
                         value="all"
                         className={`${styles.tabTrigger} flex items-center justify-center gap-2`}
@@ -902,6 +905,9 @@ export default function OffersPage({ children }: { children?: React.ReactNode } 
                         <LayoutGrid className="w-3.5 h-3.5" />
                         <span>{t('offers.allOffers')}</span>
                       </SegmentedTrigger>
+                      {canPublish && <SegmentedTrigger value="my" className={styles.tabTrigger}>
+                        {isRtl ? "عروضي" : "My listings"}
+                      </SegmentedTrigger>}
                       <SegmentedTrigger
                         value="appointments"
                         className={`${styles.tabTrigger} flex items-center justify-center gap-2`}
@@ -925,6 +931,10 @@ export default function OffersPage({ children }: { children?: React.ReactNode } 
                   <span>{t('offers.resultsCount')}</span>
                 </div>
               </div>
+
+              {activeTab === "my" && canPublish && user?.id && (
+                <MyDrafts key={user.id} ar={isRtl} />
+              )}
 
               {/* Active Filter Chips Bar */}
               {activeChips.length > 0 && (
@@ -1185,15 +1195,16 @@ export default function OffersPage({ children }: { children?: React.ReactNode } 
 
                               {/* Action Buttons */}
                               <div className={styles.cardActionGroup}>
-                                <button
-                                  type="button"
-                                  onClick={() => { hapticTick(); router.push(`/offers/${offer.id}`); }}
+                                <Link
+                                  href={`/offers/${offer.id}`}
+                                  prefetch={false}
+                                  onClick={() => hapticTick()}
                                   className={styles.detailsBtn}
                                 >
                                   {t('offers.details')}
-                                </button>
+                                </Link>
 
-                                {(user?.id === offer.userId || user?.id === offer.user?.id) && (
+                                {user?.id && (user.id === offer.userId || user.id === offer.user?.id) && (
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -1265,5 +1276,35 @@ export default function OffersPage({ children }: { children?: React.ReactNode } 
         />
       </section>
     </PullToRefresh>
+  );
+}
+
+
+function MyDrafts({ ar }: { ar: boolean }) {
+  const [drafts, setDrafts] = useState<ApiOffer[]>([]);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    offersApi.findMyOffers().then(({ data }) => {
+      if (current) setDrafts(data.filter(offer => offer.isActive && offer.status === "draft"));
+    }).catch(() => {
+      if (current) setFailed(true);
+    });
+    return () => { current = false; };
+  }, []);
+
+  if (failed) return <p role="alert">{ar ? "تعذر تحميل المسودات." : "Could not load drafts."}</p>;
+  if (!drafts.length) return null;
+  return (
+    <section className="space-y-2 rounded-xl border border-border p-4">
+      <h2 className="font-bold">{ar ? "مسودات غير منشورة" : "Unpublished drafts"}</h2>
+      {drafts.map(draft => (
+        <Link key={draft.id} href={`/offers/${draft.id}/edit`} className="flex min-h-11 items-center justify-between gap-3">
+          <span>{[draft.propertyType, draft.city, draft.neighborhood].filter(Boolean).join(" - ")}</span>
+          <span className="shrink-0 underline">{ar ? "تعديل ونشر" : "Edit and publish"}</span>
+        </Link>
+      ))}
+    </section>
   );
 }

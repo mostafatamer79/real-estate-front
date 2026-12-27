@@ -6,6 +6,7 @@ import { ArrowLeft } from 'lucide-react';
 import React from 'react';
 import { motion } from 'framer-motion';
 import NotificationBell from './NotificationBell';
+import ThemeToggle from "./ThemeToggle";
 
 interface MobileAppHeaderProps {
   title?: string;
@@ -70,6 +71,7 @@ export default function MobileAppHeader({ title, theme = 'dark', showNotificatio
         </h1>
       </div>
       <div className="flex items-center gap-1.5">
+        <ThemeToggle className={btnClass} />
         <button
           type="button"
           aria-label={isRtl ? "Switch to English" : "التبديل إلى العربية"}

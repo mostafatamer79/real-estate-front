@@ -1,0 +1,8 @@
+.preview { filter: blur(6px); transform: scale(1.03); }
+.pending { opacity: 0; }
+.current { animation: reveal .38s ease-out, settle 1.5s cubic-bezier(.2,.7,.25,1); }
+@keyframes reveal { from { opacity: 0; } }
+@keyframes settle { from { transform: scale(1.045); } }
+@media (prefers-reduced-motion: reduce) {
+  .current { animation: none; }
+}

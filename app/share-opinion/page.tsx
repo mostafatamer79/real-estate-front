@@ -4,7 +4,6 @@ import React, { useState, useEffect, useRef } from "react";
 import MobileAppHeader from "@/app/src/components/MobileAppHeader";
 import { Send, CheckCircle2, ChevronRight, ChevronLeft, MessageSquareHeart, AlertCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/context/LanguageContext";
 import { useSettings } from "@/context/SettingsContext";
 import { motion } from "framer-motion";
@@ -14,25 +13,12 @@ import { safeNavigateBack, validateOpinionForm } from "@/lib/redesign-chat11-con
 
 export default function ShareOpinionPage() {
   const router = useRouter();
-  const { user } = useAuth();
   const { language } = useLanguage();
   const { settings } = useSettings();
   const isRtl = language === "ar";
 
-  const [prevUser, setPrevUser] = useState(user);
-  const [name, setName] = useState(() => (user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : ""));
-  const [email, setEmail] = useState(() => user?.email || "");
-
-  if (user !== prevUser) {
-    setPrevUser(user);
-    if (!name && user) {
-      setName(`${user.firstName || ""} ${user.lastName || ""}`.trim());
-    }
-    if (!email && user?.email) {
-      setEmail(user.email || "");
-    }
-  }
-
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; email?: string; message?: string }>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -110,7 +96,7 @@ export default function ShareOpinionPage() {
 
   return (
     <section
-      className="calm-page calm-screen w-full min-h-screen bg-background dark:bg-slate-950 text-foreground dark:text-white flex flex-col font-sans overflow-x-hidden selection:bg-amber-500/20 pb-16"
+      className="calm-page calm-screen w-full min-h-[calc(100dvh-4rem)] bg-background dark:bg-slate-950 text-foreground dark:text-white flex flex-col font-sans overflow-x-hidden selection:bg-amber-500/20 pb-16"
       dir={isRtl ? "rtl" : "ltr"}
     >
       <MobileAppHeader
@@ -134,15 +120,15 @@ export default function ShareOpinionPage() {
       </div>
 
       {/* Hero Header */}
-      <div className="relative z-10 max-w-4xl mx-auto w-full px-6 pt-8 pb-8">
+      <div className="relative z-10 max-w-4xl mx-auto mt-auto w-full px-6 py-8 text-center">
         <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
-          <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-5 shadow-sm">
+          <div className="mx-auto w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-5 shadow-sm">
             <MessageSquareHeart className="w-5 h-5" />
           </div>
           <h1 className="text-3xl md:text-4xl font-black tracking-tight leading-tight text-foreground dark:text-white mb-3">
             {isRtl ? "شاركنا رأيك ومقترحاتك" : "Share Your Thoughts & Feedback"}
           </h1>
-          <p className="text-muted-foreground dark:text-slate-400 text-xs sm:text-sm max-w-xl leading-relaxed font-bold">
+          <p className="text-muted-foreground dark:text-slate-400 text-xs sm:text-sm mx-auto max-w-xl leading-relaxed font-bold">
             {isRtl
               ? "ملاحظاتك ومقترحاتك تهمنا مباشرة لتطوير التجربة ورفع كفاءة الخدمات العقارية للجميع."
               : "Your perspectives and suggestions directly help us refine the platform experience and elevate services for everyone."}
@@ -151,7 +137,7 @@ export default function ShareOpinionPage() {
       </div>
 
       {/* Main Content Area */}
-      <div className="relative z-10 max-w-4xl mx-auto w-full px-6 pb-20">
+      <div className="relative z-10 max-w-4xl mx-auto mb-auto w-full px-6">
         {isSuccess ? (
           <motion.div
             initial={{ opacity: 0, scale: 0.96 }}
@@ -290,7 +276,7 @@ export default function ShareOpinionPage() {
               </div>
 
               {/* Submit Button */}
-              <div className="pt-4 flex items-center justify-end">
+              <div className="pt-4 flex items-center justify-center">
                 <button
                   type="submit"
                   disabled={isSubmitting || !name.trim() || !message.trim()}

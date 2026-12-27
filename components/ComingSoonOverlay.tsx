@@ -15,7 +15,10 @@ interface ComingSoonOverlayProps {
 
 export default function ComingSoonOverlay({ message, sectionName, isAdmin }: ComingSoonOverlayProps) {
     const { t, language } = useLanguage();
-    const displayMsg = message || t('coming_soon_global') || "هذه الخدمة ستتوفر قريباً جداً في نظامنا المطور.";
+    const translated = t("coming_soon_global");
+    const displayMsg = message || (translated && translated !== "coming_soon_global"
+        ? translated
+        : language === "ar" ? "ستتوفر هذه الخدمة قريبًا." : "This service will be available soon.");
 
     return (
         <div className="calm-page calm-screen w-full min-h-screen bg-background dark:bg-[#020617] flex flex-col items-center justify-center relative overflow-hidden px-6" dir={language === 'ar' ? 'rtl' : 'ltr'}>

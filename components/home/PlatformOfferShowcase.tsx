@@ -134,6 +134,9 @@ export default function PlatformOfferShowcase({ items }: { items: readonly Platf
           );
         })}
       </div>
+      <p className={styles.mobileSummary} aria-live="polite">
+        {isAr ? active.descriptionAr : active.descriptionEn}
+      </p>
     </div>
   );
 }

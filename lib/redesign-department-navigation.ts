@@ -258,6 +258,13 @@ export function canAccessDepartment(
   if (user.role === "admin") return true;
 
   const canonical = canonicalDeptSlug(dept);
+  const role = user.role || "";
+  if (["user", "viewer"].includes(role)) return false;
+  if (isPropertyAccount(role) && !["properties", "finance", "offers", "orders"].includes(canonical)) return false;
+  const specialist = ["marketing", "marketing_admin", "legal", "legal_admin"].includes(role)
+    ? role.split("_")[0] : null;
+  if (specialist && specialist !== canonical) return false;
+
   const rawDepts = Array.isArray(user.departments) ? user.departments : [];
   const depts = new Set(rawDepts.map((d: unknown) => String(d || "").toLowerCase().trim()));
   const perms = (user.departmentPermissions || {}) as Record<string, unknown>;
@@ -276,7 +283,7 @@ export function canAccessDepartment(
     if (isExplicitlyDenied("finance") || isExplicitlyDenied("financial")) {
       return false;
     }
-    const hasDept = depts.has("finance") || depts.has("financial");
+    const hasDept = role === "finance" || role === "finance_admin" || depts.has("finance") || depts.has("financial");
     const hasPerm = isExplicitlyGranted("finance") || isExplicitlyGranted("financial");
     return hasDept || hasPerm;
   }
@@ -317,7 +324,7 @@ export function canAccessDepartment(
     if (isExplicitlyDenied("legal")) {
       return false;
     }
-    const hasDept = depts.has("legal");
+    const hasDept = specialist === "legal" || depts.has("legal");
     const hasPerm = isExplicitlyGranted("legal");
     return hasDept || hasPerm;
   }
@@ -326,7 +333,7 @@ export function canAccessDepartment(
     if (isExplicitlyDenied("marketing")) {
       return false;
     }
-    const hasDept = depts.has("marketing");
+    const hasDept = specialist === "marketing" || depts.has("marketing");
     const hasPerm = isExplicitlyGranted("marketing");
     return hasDept || hasPerm;
   }
@@ -345,4 +352,28 @@ export function formatSummaryStat(
     return { displayValue: null, isUnavailable: true };
   }
   return { displayValue: Number(value).toLocaleString("en-US"), isUnavailable: false };
+}
+
+export function isPropertyAccount(role?: string) {
+  return ["agent", "broker", "real_estate_office", "owner"].includes(role || "");
+}
+
+// Personal workspaces are separate from staff inbox and directory permissions.
+export function canOpenWorkspace(
+  user: Parameters<typeof canAccessDepartment>[0],
+  department: string,
+  agentAllowList?: string,
+): boolean {
+  if (!user) return false;
+  const key = canonicalDeptSlug(department);
+  if (key === "employees" || user.role === "admin") return true;
+  if (isPropertyAccount(user.role)) {
+    if (!["offers", "orders", "properties", "finance"].includes(key)) return false;
+    if (user.role === "agent" && agentAllowList?.trim() &&
+        !agentAllowList.split(",").map(value => value.trim()).includes(key)) return false;
+    const permissions = user.departmentPermissions || {};
+    return (key === "finance" ? ["finance", "financial"] : [key])
+      .every(name => permissions[name] !== "none" && permissions[name] !== false);
+  }
+  return canAccessDepartment(user, ["offers", "orders"].includes(key) ? "properties" : key);
 }

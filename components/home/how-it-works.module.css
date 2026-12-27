@@ -1,7 +1,6 @@
 .section {
   --circle-size: 112px;
   --step-gap: clamp(24px, 3.2vw, 52px);
-  background: var(--home-section-raised, var(--section-paper));
   border-block: 1px solid var(--line);
 }
 
@@ -214,15 +213,15 @@
 .section .short {
   margin: 8px 0 14px;
   color: var(--sage);
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.8;
 }
 
 .section .description {
   max-width: 32ch;
-  color: var(--muted);
+  color: var(--ink);
   margin: 0 0 24px;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.95;
 }
 

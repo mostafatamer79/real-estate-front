@@ -219,13 +219,13 @@ export default function NafathVerification({ userId, verifiedAt, onVerified }: {
     login: ar ? 'انتهت جلسة تسجيل الدخول. سجّل الدخول مجدداً ثم عد للتحقق من حالة التوثيق.' : 'Your login session expired. Sign in again, then return to check verification status.',
   };
 
-  return <section className="nafath-verification w-full space-y-4 text-start" dir={ar ? 'rtl' : 'ltr'} aria-label={ar ? 'توثيق الهوية عبر نفاذ' : 'Nafath identity verification'}>
+  return <section className="nafath-verification w-full space-y-5 rounded-2xl border border-[#b4cce0] bg-[#edf4fb] p-5 text-start text-[#102b46] dark:border-[#365572] dark:bg-[#15253a] dark:text-[#edf4fb]" dir={ar ? 'rtl' : 'ltr'} aria-label={ar ? 'توثيق الهوية عبر نفاذ' : 'Nafath identity verification'}>
     <div className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium ${verified ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'border-border bg-muted/50 text-foreground'}`}>
       <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
       <span role="status">{verified ? (ar ? 'موثق عبر نفاذ' : 'Verified through Nafath') : (ar ? 'توثيق الهوية عبر نفاذ' : 'Verify your identity with Nafath')}</span>
     </div>
     {!verified && <>
-      <ol className="flex gap-2 text-xs leading-5" aria-label={ar ? 'خطوات التوثيق' : 'Verification steps'}>
+      <ol className="flex gap-3 text-sm leading-6" aria-label={ar ? 'خطوات التوثيق' : 'Verification steps'}>
         {steps.map((label, index) => <li key={label} aria-current={index + 1 === step ? 'step' : undefined} className={`flex min-w-0 flex-1 flex-col gap-1.5 ${index + 1 === step ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}>
           <span className={`flex h-6 w-6 items-center justify-center rounded-full border tabular-nums ${index + 1 === step ? 'border-primary bg-primary text-primary-foreground' : 'border-border'}`} aria-hidden="true">{index + 1 < step ? <Check className="h-3.5 w-3.5" /> : index + 1}</span>
           <span>{label}</span>
@@ -245,12 +245,12 @@ export default function NafathVerification({ userId, verifiedAt, onVerified }: {
       {phase === 'error' && <p role="alert" className="text-sm leading-6 text-destructive">{errors[failure]}</p>}
       {phase === 'idle' && configured === true && <p className="text-sm leading-6 text-muted-foreground">{ar ? 'سننقلك إلى نفاذ لإكمال توثيق هويتك، ثم نؤكد النتيجة عند عودتك. يمكنك تصفح المنصة قبل التوثيق.' : 'Continue to Nafath to verify your identity. We will confirm the result when you return. You can browse before verifying.'}</p>}
       <div className="space-y-2">
-        {pending?.url && <Button type="button" className="min-h-11 w-full gap-2" onClick={() => {
+        {pending?.url && <Button type="button" className="min-h-12 w-full gap-2 bg-[#246ba3] text-white hover:bg-[#102b46]" onClick={() => {
           try { window.location.assign(safeDestination(pending.url!)); } catch { setFailure('status'); setPhase('error'); }
         }}><ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />{ar ? 'المتابعة في نفاذ' : 'Continue to Nafath'}</Button>}
         {phase === 'error' && failure === 'login' ? <Button asChild className="min-h-11 w-full"><a href="/login">{ar ? 'تسجيل الدخول مجدداً' : 'Sign in again'}</a></Button>
           : phase === 'error' && (pending || failure === 'status' || failure === 'callback') ? <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => { setPhase('checking'); setResumeRevision(value => value + 1); }}>{ar ? 'التحقق من حالة التوثيق' : 'Check verification status'}</Button>
-          : !pending && !busy && <Button type="button" onClick={start} disabled={configured !== true} className="min-h-11 w-full gap-2"><ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />{phase === 'idle' ? (ar ? 'المتابعة في نفاذ' : 'Continue to Nafath') : (ar ? 'بدء محاولة جديدة' : 'Start a new attempt')}</Button>}
+          : !pending && !busy && <Button type="button" onClick={start} disabled={configured !== true} className="min-h-12 w-full gap-2 bg-[#246ba3] text-white hover:bg-[#102b46]"><ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />{phase === 'idle' ? (ar ? 'المتابعة في نفاذ' : 'Continue to Nafath') : (ar ? 'بدء محاولة جديدة' : 'Start a new attempt')}</Button>}
         {(busy || pending || (phase === 'error' && failure === 'callback')) && <Button type="button" variant="ghost" onClick={cancel} className="min-h-11 w-full text-muted-foreground">{ar ? 'إلغاء المحاولة' : 'Cancel attempt'}</Button>}
       </div>
     </>}

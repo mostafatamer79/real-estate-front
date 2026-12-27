@@ -15,9 +15,7 @@ import {
 } from 'lucide-react';
 
 
-import DetailsNeighborhood from '@/components/details/DetailsNeighborhood';
 import studio from './details-studio.module.css';
-import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DETAILS_DESIGN_KEY, parseDetailsDesign } from '@/lib/details-design';
 import PropertyInfoCards from "../src/components/PropertyInfoCards";
@@ -27,6 +25,7 @@ import PropertyDistributionChart from "../src/components/PropertyDistributionCha
 import ComingSoonInline from "@/components/ComingSoonInline";
 import RecentActivity from "../src/components/RecentActivity";
 import { useAuth } from '@/hooks/useAuth';
+import { canAccessDepartment } from '@/lib/redesign-department-navigation';
 import { useLanguage } from '@/context/LanguageContext';
 import { SaudiRiyalAmount } from "@/components/ui/saudi-riyal";
 import { useSectionGuard } from '@/hooks/useSectionGuard';
@@ -37,6 +36,7 @@ const Tutorial = dynamic(() => import('@/components/Tutorial'));
 import { shouldShowOnboarding, saveOnboardingStatus, buildTourSteps } from '@/lib/onboarding';
 import styles from './details.module.css';
 import DetailsStudioSurface from '@/components/details/DetailsStudioSurface';
+import DetailsNeighborhood from '@/components/details/DetailsNeighborhood';
 import { motion, useReducedMotion } from 'motion/react';
 import { dashboardSeries, dashboardPropertyTypes } from '@/lib/details-data';
 
@@ -50,6 +50,9 @@ const mergedCardOnlySections = new Set<string>(['ads', 'previous_logs']);
 
 export default function DetailsPage() {
   const { user, token } = useAuth();
+  // Agents can also have global grants resolved by the server.
+  const loadFinance = user?.role === 'agent' || canAccessDepartment(user, 'finance');
+  const loadProperties = user?.role === 'agent' || canAccessDepartment(user, 'properties');
   const reduceMotion = useReducedMotion();
   const { t, language } = useLanguage();
   const { isOpen, message, isAdmin } = useSectionGuard('details');
@@ -145,8 +148,8 @@ export default function DetailsPage() {
         const chartQuery = `${statusQuery}${rangeQuery}`.replace(/^&/, '');
         const statsQuery = statusQuery.substring(1);
         const results = await Promise.allSettled([
-          api.get(`/financial/chart-data${chartQuery ? `?${chartQuery}` : ''}`, { signal }),
-          api.get(`/properties/stats${statsQuery ? `?${statsQuery}` : ''}`, { signal }),
+          loadFinance ? api.get(`/financial/chart-data${chartQuery ? `?${chartQuery}` : ''}`, { signal }) : { data: undefined },
+          loadProperties ? api.get(`/properties/stats${statsQuery ? `?${statsQuery}` : ''}`, { signal }) : { data: undefined },
           api.get('/activities/me', { signal }),
           api.get('/marketing/email-marketing/public', { signal }),
         ]);
@@ -185,7 +188,7 @@ export default function DetailsPage() {
         if (!signal.aborted) setIsDataLoading(false);
       }
     },
-    [token, selectedStatus, selectedRange]
+    [token, selectedStatus, selectedRange, loadFinance, loadProperties]
   );
 
   useEffect(() => {
@@ -225,16 +228,13 @@ export default function DetailsPage() {
   const sectionCards: Record<string, { id: string; title: string; icon: React.ElementType; content: React.ReactNode }> = {
     map: {
       id: 'map',
-      title: design.enable3d && detailsPartStatus('map') === 'enabled' && settings.sectionFlags.scan_map !== 'closed'
-        ? (language === 'ar' ? 'الخريطة ثلاثية الأبعاد' : '3D neighborhood map') : t('details.map.title'),
+      title: language === 'ar' ? 'خريطة العقارات' : 'Property map',
       icon: MapIcon,
       content:
         detailsPartStatus('map') === 'soon' ? (
           <ComingSoonInline sectionName={t('details.map.title')} message={settings.detailsPartMessages?.map} />
-        ) : settings.sectionFlags.scan_map === 'hidden' ? null : settings.sectionFlags.scan_map === 'closed' ? (
-          <ComingSoonInline sectionName={t('details.map.title')} message={settings.sectionMessages.scan_map} />
         ) : (
-          <DetailsNeighborhood showTitle={false} />
+          <DetailsNeighborhood showTitle={false} showOffers />
         ),
     },
     stats: {
@@ -379,36 +379,6 @@ export default function DetailsPage() {
         dir={language === 'ar' ? 'rtl' : 'ltr'}
       >
         <div className={`${styles.content} ${studio.content}`}>
-          <header className={studio.intro}>
-            <svg className={studio.skyline} viewBox="0 0 220 60" fill="none" aria-hidden="true" focusable="false">
-              <path className={studio.horizon} d="M2 54H218" />
-              <defs>
-                <g id="workspace-skyline">
-                  <path pathLength="1" d="M4 54H18V35L33 29L48 35V54H60V21L78 13L96 21V54H108V10L127 3L146 10V54H157V30L174 23L191 30V54H216" />
-                  <path pathLength="1" d="M33 29V54M78 13V54M64 28L76 23M64 36L76 31M64 44L76 39M127 3V54M132 15L141 18M132 24L141 27M132 33L141 36M132 42L141 45M174 23V54" />
-                </g>
-              </defs>
-              <use href="#workspace-skyline" opacity=".3" />
-              <use href="#workspace-skyline" className={studio.skylineTrace} />
-            </svg>
-            <h1 className={studio.title}>{language === 'ar' ? 'مساحة أعمالك العقارية' : 'Your property workspace'}</h1>
-            {accordionSections.length > 0 && (
-              <nav className={studio.jumps} aria-label={language === 'ar' ? 'أقسام مساحة العمل' : 'Workspace sections'}>
-                {accordionSections.map((id, index) => {
-                  const section = sectionCards[id];
-                  const Icon = section.icon;
-                  return (
-                    <Button key={id} variant="ghost" className={studio.jump} asChild>
-                      <a style={{ "--jump-index": index } as CSSProperties} href={`#workspace-section-${id}`} onClick={() => setExpandedSections(prev => ({ ...prev, [id]: true }))}>
-                        <Icon size={16} aria-hidden="true" />
-                        {section.title}
-                      </a>
-                    </Button>
-                  );
-                })}
-              </nav>
-            )}
-          </header>
           <div className={`${styles.workspaceLayout} ${studio.workspace}`} data-workspace-layout>
           <div className={`${styles.workspaceMain} ${studio.workspaceMain}`}>
           <div id="details-workspace" className={`${styles.workspaceArrival} ${studio.arrival}`} tabIndex={-1} />

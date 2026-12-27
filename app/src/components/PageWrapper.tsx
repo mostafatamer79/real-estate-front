@@ -24,7 +24,7 @@ export default function PageWrapper({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     // List of public routes that don't require authentication
-    const publicRoutes = ['/', '/login', '/verify-otp', '/customerservice', '/services/form', '/services/legal'];
+    const publicRoutes = ['/', '/share-opinion', '/login', '/verify-otp', '/customerservice', '/services/form', '/services/legal'];
 
     const isPublic = isPublicBrowsingPath(pathname) || publicRoutes.some(route =>
       pathname === route || (route === '/customerservice' && ['/customerservice/contact', '/customerservice/faq', '/customerservice/support'].includes(pathname))

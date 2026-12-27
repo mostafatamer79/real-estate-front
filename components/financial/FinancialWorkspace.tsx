@@ -1,4 +1,6 @@
 "use client";
+import CompanyFinance from "@/components/financial/CompanyFinance";
+import { useWorkspaceAccess } from "@/hooks/useWorkspaceAccess";
 import MobileAppHeader from "@/app/src/components/MobileAppHeader";
 
 import React, { useState, useEffect } from 'react';
@@ -36,36 +38,16 @@ export default function FinancialPage({ embedded = false, initialTab = "dashboar
     const [activeTab, setActiveTab] = useState(initialTab || "dashboard");
     const { t, language } = useLanguage();
     const { isOpen, message, isAdmin } = useSectionGuard('financial');
+    const { allowed, propertyAccount } = useWorkspaceAccess("finance");
 
-
-
-    useEffect(() => {
-        const storedUser = localStorage.getItem('user');
-        if (storedUser) {
-            const user = JSON.parse(storedUser);
-            const departments = user.departments || [];
-            const hasDept = departments.some((d: string) => d.toLowerCase() === 'finance' || d.toLowerCase() === 'financial');
-            const hasPerm = (user.departmentPermissions?.finance && user.departmentPermissions.finance !== 'none') ||
-                           (user.departmentPermissions?.financial && user.departmentPermissions.financial !== 'none');
-
-            if (!['admin', 'finance', 'finance_admin', 'viewer', 'manager'].includes(user.role) && !hasDept && !hasPerm) {
-                router.push('/');
-            }
-        } else {
-            router.replace('/login');
-        }
-    }, [router]);
-
-    useEffect(() => {
-        setActiveTab(initialTab || "dashboard");
-    }, [initialTab]);
-
+    const FinanceView = isAdmin ? CompanyFinance : React.Fragment;
+    if (!allowed) return null;
     if (!isOpen) {
         return <ComingSoonOverlay sectionName={t('admin.settings.financial') || 'المالية'} message={message} isAdmin={isAdmin} />;
     }
 
     return (
-        <div className={`calm-page calm-screen ${embedded ? '' : 'min-h-screen bg-card pb-12 overflow-x-hidden'}`} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+        <div data-finance-workspace className={`calm-page calm-screen ${embedded ? '' : 'min-h-screen bg-card pb-12 overflow-x-hidden'}`} dir={language === 'ar' ? 'rtl' : 'ltr'}>
             {!embedded && <MobileAppHeader theme="light" title={t('admin.settings.financial') || 'المالية'} />}
             {/* Premium Header Container */}
              {/* Optimized Premium Header */}
@@ -114,7 +96,8 @@ export default function FinancialPage({ embedded = false, initialTab = "dashboar
 
 
             <div className={`${embedded ? '' : 'max-w-7xl mx-auto px-4 sm:px-6'}`}>
-                <SegmentedTabs value={activeTab} className="w-full space-y-8" onValueChange={setActiveTab}>
+                <FinanceView>
+        <SegmentedTabs value={propertyAccount && activeTab === "service_requests" ? "dashboard" : activeTab} className="w-full space-y-8" onValueChange={setActiveTab}>
                     {/* Premium Tabs — wrapping chips on phones, scroll row on desktop */}
                     <div className="overflow-x-auto pb-2 hide-scrollbar max-md:overflow-visible max-md:pb-0">
                         <SegmentedList dir={language === 'ar' ? 'rtl' : 'ltr'} className="financial-tabs-list inline-flex h-auto min-h-11 flex-nowrap sm:flex-wrap items-center gap-1.5 rounded-2xl bg-background/5 dark:bg-slate-950/5 p-1.5 border border-slate-950/10 w-full sm:w-auto max-md:bg-transparent max-md:border-0 max-md:p-0 max-md:rounded-none max-md:min-h-0">
@@ -150,10 +133,10 @@ export default function FinancialPage({ embedded = false, initialTab = "dashboar
                                 <ShieldCheck className="w-3.5 h-3.5" />
                                 {t('fin.tab.settlements')}
                             </SegmentedTrigger>
-                            <SegmentedTrigger value="service_requests" className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-[10px] sm:text-xs font-black uppercase tracking-wider data-[state=active]:bg-slate-950 data-[state=active]:text-white data-[state=inactive]:text-slate-600 data-[state=inactive]:hover:bg-slate-950/5 transition-all whitespace-nowrap max-md:flex-1 max-md:min-w-[29%] max-md:justify-center max-md:rounded-full max-md:px-4 max-md:py-2.5 max-md:text-[11px]">
+                            {!propertyAccount && <SegmentedTrigger value="service_requests" className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-[10px] sm:text-xs font-black uppercase tracking-wider data-[state=active]:bg-slate-950 data-[state=active]:text-white data-[state=inactive]:text-slate-600 data-[state=inactive]:hover:bg-slate-950/5 transition-all whitespace-nowrap max-md:flex-1 max-md:min-w-[29%] max-md:justify-center max-md:rounded-full max-md:px-4 max-md:py-2.5 max-md:text-[11px]">
                                 <Briefcase className="w-3.5 h-3.5" />
                                 {t('fin.tab.service_requests')}
-                            </SegmentedTrigger>
+                            </SegmentedTrigger>}
                         </SegmentedList>
                     </div>
 
@@ -209,15 +192,16 @@ export default function FinancialPage({ embedded = false, initialTab = "dashboar
                              <TabsContent value="settlements" className="m-0">
                                  <PlaceholderSection title={t('fin.settlements.title')} />
                              </TabsContent>
-                             <TabsContent value="service_requests" className="m-0">
+                             {!propertyAccount && <TabsContent value="service_requests" className="m-0">
                                  <ServiceRequestsTable
                                     title={t('fin.tab.service_requests')}
                                     subtitle={t('fin.transactions.desc')}
                                  />
-                             </TabsContent>
+                             </TabsContent>}
                         </motion.div>
                     </AnimatePresence>
                 </SegmentedTabs>
+        </FinanceView>
             </div>
 
             {!embedded && (
@@ -275,14 +259,14 @@ function GeneralDashboard({ embedded = false }: { embedded?: boolean }) {
     ];
 
     if (loading) return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6">
+      <div data-finance-metrics className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6">
         {[1,2,3,4,5,6].map(i => <div key={i} className="h-32 rounded-3xl bg-muted animate-pulse" />)}
       </div>
     );
 
     return (
-        <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6">
+        <div data-finance-overview className="space-y-6">
+            <div data-finance-metrics className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6">
                 {kpis.map((kpi, idx) => (
                     <motion.div
                       initial={{ opacity: 0, scale: 0.95 }}
@@ -306,7 +290,7 @@ function GeneralDashboard({ embedded = false }: { embedded?: boolean }) {
                 ))}
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-3 md:gap-6">
+            <div data-finance-charts className="grid grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-3 md:gap-6">
                 <div className="calm-panel bg-card rounded-3xl border border p-3 sm:p-6">
                     <div className="flex items-center justify-between gap-3 mb-5">
                         <div>
@@ -336,7 +320,7 @@ function GeneralDashboard({ embedded = false }: { embedded?: boolean }) {
                                 >
                                     <div className="w-full h-40 flex items-end justify-center gap-2">
                                         <div className="w-5 rounded-t-xl bg-slate-300" style={{ height: `${expenseHeight}px` }} />
-                                        <div className="w-5 rounded-t-xl bg-card dark:bg-slate-900" style={{ height: `${incomeHeight}px` }} />
+                                        <div data-finance-income className="w-5 rounded-t-xl bg-card dark:bg-slate-900" style={{ height: `${incomeHeight}px` }} />
                                     </div>
                                     <div className="text-center">
                                         <p className="text-[11px] font-black text-slate-900">{item.month}</p>

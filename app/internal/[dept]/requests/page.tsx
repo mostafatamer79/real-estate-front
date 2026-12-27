@@ -22,6 +22,7 @@ import SimpleChatModal from "@/components/chat/chat-modal";
 import {
   canonicalDeptSlug,
   canAccessDepartment,
+  isPropertyAccount,
 } from "@/lib/redesign-department-navigation";
 import {
   DepartmentUser,
@@ -488,16 +489,16 @@ export default function DepartmentRequests() {
         return;
       }
       const parsed: DepartmentUser = JSON.parse(stored);
+      if (isPropertyAccount(parsed.role)) {
+        router.replace("/wallet?tab=requests");
+        return;
+      }
       setUser(parsed);
 
       if (!canAccessDepartment(parsed, dept)) {
         const rawDepts = Array.isArray(parsed.departments) ? parsed.departments : [];
-        const fallback = rawDepts[0] || (parsed.role === "admin" ? "properties" : "");
-        if (fallback) {
-          router.replace(`/internal/${canonicalDeptSlug(fallback) || fallback}/requests`);
-        } else {
-          router.replace("/");
-        }
+        const fallback = rawDepts.map(canonicalDeptSlug).find(slug => canAccessDepartment(parsed, slug));
+        router.replace(fallback ? `/internal/${fallback}/requests` : "/department-hub");
       }
     } catch {
       router.replace("/login");
@@ -527,9 +528,13 @@ export default function DepartmentRequests() {
     }
   }, [dept]);
 
+  const canView = canAccessDepartment(user, dept);
   useEffect(() => {
-    fetchRequests();
-  }, [fetchRequests]);
+    if (canView) void fetchRequests();
+    else reqIdRef.current++; // Ignore results from the previous department.
+  }, [canView, fetchRequests]);
+
+  if (!canView) return null;
 
   const handleOpenChat = (req: DepartmentServiceRequest) => {
     if (!user || !req.chatRoomId) return;

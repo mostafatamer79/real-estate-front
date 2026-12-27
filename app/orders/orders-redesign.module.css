@@ -97,7 +97,7 @@
   --oo-status-error-bg: #3b2025;
   --oo-status-error-text: #ffb4ab;
 
-  background-color: var(--oo-page-bg) !important;
+  background-color: transparent !important;
   color: var(--oo-text-main) !important;
 }
 
@@ -1038,3 +1038,10 @@
 .formCard button[role="combobox"] > svg { order: 1; flex: none; }
 .formCard :is(input, textarea)::placeholder { opacity: 1; }
 .formCard input[id="order-field-price"] { padding-inline-end: 5rem; }
+
+/* Client readability adjustments, preserving the approved layout. */
+.ordersPage { --oo-gold: #246ba3; --oo-gold-deep: #102b46; --oo-focus-outline: #246ba3; }
+.ordersPage :is(label, input, select, textarea) { font-size: 16px; line-height: 1.7; }
+.ordersPage :is(input, select, textarea) { min-height: 48px; color: var(--oo-text-main); }
+.ordersPage input::placeholder, .ordersPage textarea::placeholder { color: var(--oo-text-secondary); opacity: 1; }
+.ordersPage .fieldGroup { gap: 10px; }

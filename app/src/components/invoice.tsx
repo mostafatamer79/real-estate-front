@@ -553,7 +553,7 @@ const InvoiceModal: React.FC<InvoiceModalProps> = ({ isOpen, onClose, serviceReq
                                             </button>
                                         </>
                                     ) : (
-                                        !isPendingDecision && invoiceData.service.paymentStatus === 'unpaid' && (
+                                        onPay && totalAmount > 0 && !isPendingDecision && invoiceData.service.paymentStatus === 'unpaid' && (
                                             <button 
                                                 onClick={() => {
                                                     if (onPay) onPay(serviceRequest);

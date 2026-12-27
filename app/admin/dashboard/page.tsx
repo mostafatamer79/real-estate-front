@@ -213,7 +213,7 @@ export default function AdminDashboard() {
           <Activity className="h-3 w-3" />
           {isRtl ? "الرئيسية" : "Home"}
         </div>
-        <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-950">
+        <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground">
           {isRtl ? "لوح التحكم" : "Admin Dashboard"}
         </h1>
       </header>
@@ -226,12 +226,12 @@ export default function AdminDashboard() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.05 }}
           >
-            <Link href={stat.href} className="block rounded-2xl border border bg-card p-4.5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-slate-950 hover:shadow-md">
-              <div className="calm-icon mb-3.5 flex h-9 w-9 items-center justify-center rounded-xl bg-muted text-slate-950">
+            <Link href={stat.href} className="block rounded-2xl border border bg-card p-4.5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-foreground hover:shadow-md">
+              <div className="calm-icon mb-3.5 flex h-9 w-9 items-center justify-center rounded-xl bg-muted text-foreground">
                 <stat.icon className="h-4.5 w-4.5" />
               </div>
-              <p className="mb-1 text-[10px] font-black uppercase tracking-widest text-muted-foreground dark:text-slate-400">{stat.label}</p>
-              <p className="text-xl sm:text-2xl font-black tabular-nums text-slate-950">{stat.value}</p>
+              <p className="mb-1 text-[10px] font-black uppercase tracking-widest text-muted-foreground">{stat.label}</p>
+              <p className="text-xl sm:text-2xl font-black tabular-nums text-foreground">{stat.value}</p>
             </Link>
           </motion.div>
         ))}
@@ -240,8 +240,8 @@ export default function AdminDashboard() {
       <section className="calm-panel rounded-2xl border border bg-card p-5 shadow-sm">
         <div className="mb-5 flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
           <div>
-            <h2 className="text-base font-black text-slate-950">{isRtl ? "طلبات المنصة" : "Platform requests"}</h2>
-            <p className="text-[11px] font-bold text-muted-foreground dark:text-slate-400">
+            <h2 className="text-base font-black text-foreground">{isRtl ? "طلبات المنصة" : "Platform requests"}</h2>
+            <p className="text-[11px] font-bold text-muted-foreground">
               {isRtl ? "كل طلبات الخدمات والإدارات في مكان واحد. اضغط على الرقم أو الكرت للانتقال للصفحة." : "All service and department requests in one place. Click any card to open its page."}
             </p>
           </div>
@@ -263,21 +263,21 @@ export default function AdminDashboard() {
                 className={`group block h-full rounded-xl border p-4 transition-all hover:-translate-y-0.5 hover:shadow-md ${
                   bucket.value > 0
                     ? "border bg-background dark:bg-slate-950 text-foreground dark:text-white shadow-sm"
-                    : "border bg-muted/60 text-muted-foreground dark:text-slate-500"
+                    : "border bg-muted/60 text-muted-foreground"
                 }`}
               >
                 <div className="mb-4 flex items-center justify-between gap-4">
-                  <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${bucket.value > 0 ? "bg-muted dark:bg-card/10 text-foreground dark:text-white" : "bg-card text-muted-foreground dark:text-slate-400"}`}>
+                  <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${bucket.value > 0 ? "bg-muted dark:bg-card/10 text-foreground dark:text-white" : "bg-card text-muted-foreground"}`}>
                     <bucket.icon className="h-4.5 w-4.5" />
                   </div>
-                  <span className={`rounded-full px-2.5 py-0.5 text-[9px] font-black ${bucket.value > 0 ? "bg-card text-slate-950" : "bg-card text-muted-foreground dark:text-slate-400"}`}>
+                  <span className={`rounded-full px-2.5 py-0.5 text-[9px] font-black ${bucket.value > 0 ? "bg-card text-foreground" : "bg-card text-muted-foreground"}`}>
                     {bucket.value > 0 ? (isRtl ? "يحتاج متابعة" : "Needs review") : (isRtl ? "لا يوجد" : "Clear")}
                   </span>
                 </div>
                 <div className="flex items-end justify-between gap-3">
                   <div className="min-w-0">
-                    <p className={`text-xs font-black ${bucket.value > 0 ? "text-foreground dark:text-white" : "text-slate-700"}`}>{bucket.label}</p>
-                    <p className={`mt-1 line-clamp-2 text-[10px] font-bold leading-4 ${bucket.value > 0 ? "text-muted-foreground dark:text-white/60" : "text-muted-foreground dark:text-slate-400"}`}>{bucket.description}</p>
+                    <p className="text-xs font-black text-foreground">{bucket.label}</p>
+                    <p className="mt-1 line-clamp-2 text-[10px] font-bold leading-4 text-muted-foreground">{bucket.description}</p>
                   </div>
                   <p className="shrink-0 text-xl sm:text-2xl font-black tabular-nums">{bucket.value.toLocaleString("en-US")}</p>
                 </div>
@@ -290,10 +290,10 @@ export default function AdminDashboard() {
       <section className="calm-panel rounded-2xl border border bg-card p-5 shadow-sm">
         <div className="mb-5 flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-black text-slate-950">{isRtl ? "النشاطات الأخيرة" : "Recent activities"}</h2>
-            <p className="text-[11px] font-bold text-muted-foreground dark:text-slate-400">{isRtl ? "عرض فقط بدون تعديل" : "Read-only activity log"}</p>
+            <h2 className="text-base font-black text-foreground">{isRtl ? "النشاطات الأخيرة" : "Recent activities"}</h2>
+            <p className="text-[11px] font-bold text-muted-foreground">{isRtl ? "عرض فقط بدون تعديل" : "Read-only activity log"}</p>
           </div>
-          <div className="calm-icon flex h-9 w-9 items-center justify-center rounded-xl bg-muted text-muted-foreground dark:text-slate-400">
+          <div className="calm-icon flex h-9 w-9 items-center justify-center rounded-xl bg-muted text-muted-foreground">
             <Activity className="h-4.5 w-4.5" />
           </div>
         </div>
@@ -306,13 +306,13 @@ export default function AdminDashboard() {
           <div className="divide-y divide-slate-100">
             {activities.map((activity, index) => (
               <div key={activity.id || index} className="flex items-start gap-3.5 py-3.5">
-                <div className="calm-icon mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground dark:text-slate-500">
+                <div className="calm-icon mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
                   <Activity className="h-3.5 w-3.5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-black text-slate-950">{getActivityTitle(activity)}</p>
+                  <p className="text-xs font-black text-foreground">{getActivityTitle(activity)}</p>
                   {activity.description && (
-                    <p className="mt-1 line-clamp-2 text-[11px] font-medium leading-5 text-muted-foreground dark:text-slate-500">{activity.description}</p>
+                    <p className="mt-1 line-clamp-2 text-[11px] font-medium leading-5 text-muted-foreground">{activity.description}</p>
                   )}
                   {activity.createdAt && (
                     <p className="mt-1.5 text-[9px] font-black uppercase tracking-widest text-muted-foreground dark:text-slate-300">
@@ -329,23 +329,23 @@ export default function AdminDashboard() {
         )}
       </section>
 
-      <section className="rounded-2xl border border-red-200 bg-red-50/50 p-5 shadow-sm">
+      <section className="rounded-2xl border border-red-200 bg-red-50/50 p-5 shadow-sm dark:border-red-900 dark:bg-red-950/80">
         <div className="mb-4 flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-100 text-red-600">
             <AlertTriangle className="h-4.5 w-4.5" />
           </div>
           <div>
-            <h2 className="text-base font-black text-red-900">{isRtl ? "منطقة الخطر" : "Danger Zone"}</h2>
-            <p className="text-[11px] font-bold text-red-600/80">
+            <h2 className="text-base font-black text-red-900 dark:text-red-100">{isRtl ? "منطقة الخطر" : "Danger Zone"}</h2>
+            <p className="text-[11px] font-bold text-red-700 dark:text-red-200">
               {isRtl ? "عمليات لا يمكن التراجع عنها. استخدمها بحذر." : "Irreversible actions. Use with caution."}
             </p>
           </div>
         </div>
 
-        <div className="calm-panel flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-red-200 bg-white p-4">
+        <div className="calm-panel flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-red-200 bg-card p-4 dark:border-red-900">
           <div>
-            <p className="text-sm font-black text-slate-950">{isRtl ? "حذف جميع بيانات المنصة" : "Wipe all platform data"}</p>
-            <p className="text-[11px] font-bold text-muted-foreground dark:text-slate-400">
+            <p className="text-sm font-black text-foreground">{isRtl ? "حذف جميع بيانات المنصة" : "Wipe all platform data"}</p>
+            <p className="text-[11px] font-bold text-muted-foreground">
               {isRtl ? "يحذف كل شيء ويبقي حساب الأدمن فقط. مثالي قبل نشر نسخة تجريبية." : "Deletes everything and keeps only admin accounts. Ideal before publishing a demo."}
             </p>
           </div>

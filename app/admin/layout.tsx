@@ -129,7 +129,7 @@ function AdminLayoutShell({ children }: { children: React.ReactNode }) {
         { id: 'customer-service', href: '/admin/customer-service', label: isRtl ? ' خدمة العملاء' : 'Customer Service' },
         { id: 'chat', href: '/internal/chat', label: isRtl ? 'الرسائل والمحادثات' : 'Messages & Chats' },
         { id: 'settings', href: '/admin/settings', label: isRtl ? 'الإعدادات والتحكم' : 'Settings & Control' },
-                { id: 'info-content', href: '/admin/info-content',  label: isRtl ? 'المحتوى القانوني' : 'Legal Content' },
+        { id: 'info-content', href: '/admin/info-content', label: isRtl ? 'الاتفاقيات والسياسات' : 'Agreements and policies' },
 
       ]
     },
@@ -180,7 +180,7 @@ function AdminLayoutShell({ children }: { children: React.ReactNode }) {
   if (!user) return null;
 
   return (
-    <div className="calm-page calm-screen flex h-screen bg-muted/50" dir={isRtl ? 'rtl' : 'ltr'}>
+    <div className="calm-page calm-screen flex h-screen" dir={isRtl ? 'rtl' : 'ltr'}>
       {/* Mobile Menu Toggle */}
       <button
         onClick={() => setIsSidebarOpen(!isSidebarOpen)}
@@ -226,7 +226,7 @@ function AdminLayoutShell({ children }: { children: React.ReactNode }) {
               animate={{ opacity: 1 }}
               className="font-black tracking-tighter text-lg whitespace-nowrap uppercase"
             >
-              <span className="text-muted-foreground dark:text-white/40">{settings.textOverrides?.['admin_badge'] || 'ADMIN'}</span>
+              <span className="text-muted-foreground">{settings.textOverrides?.['admin_badge'] || 'ADMIN'}</span>
             </motion.span>
           )}
         </div>
@@ -241,7 +241,7 @@ function AdminLayoutShell({ children }: { children: React.ReactNode }) {
             return (
               <div key={sIdx} className="space-y-1.5">
                 {section.title && isSidebarOpen && (
-                  <div className="px-3 pt-2 pb-1 text-[10px] font-black tracking-widest text-muted-foreground dark:text-white/30 uppercase">
+                  <div className="px-3 pt-2 pb-1 text-[10px] font-black tracking-widest text-muted-foreground uppercase">
                     {section.title}
                   </div>
                 )}
@@ -266,7 +266,6 @@ function AdminLayoutShell({ children }: { children: React.ReactNode }) {
                       '/admin/legal': 'disputes',
                       '/admin/packages': 'subscriptions',
                       '/admin/customer-service': 'customerservice',
-                      '/admin/info-content': 'disputes',
                     };
 
                     const hrefToModule: Record<string, string> = {
@@ -289,7 +288,6 @@ function AdminLayoutShell({ children }: { children: React.ReactNode }) {
                       '/admin/services': 'service_requests',
                       '/admin/service-requests': 'service_requests',
                       '/admin/packages': 'subscriptions',
-                      '/admin/info-content': 'legal',
                     };
 
                     const sectionKey = hrefToSection[itemPath];
@@ -298,7 +296,8 @@ function AdminLayoutShell({ children }: { children: React.ReactNode }) {
 
                     const isSectionHidden = sectionKey && settings.sectionFlags?.[sectionKey] === 'hidden';
                     const isModuleHidden = moduleStatus === 'disabled';
-                    if (isSectionHidden || isModuleHidden) return null;
+                    // Public visibility must not hide the administrator's inbox.
+                    if (item.id !== 'customer-service' && (isSectionHidden || isModuleHidden)) return null;
 
                     const showAdminStatusBadge =
                       (sectionKey && settings.sectionFlags?.[sectionKey] === 'closed') ||
@@ -316,10 +315,11 @@ function AdminLayoutShell({ children }: { children: React.ReactNode }) {
                           title={item.label}
                           className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all relative ${
                             isActive
-                              ? 'bg-card text-slate-950 shadow-md shadow-white/5'
-                              : 'text-muted-foreground dark:text-white/50 hover:text-foreground hover:dark:text-white hover:bg-muted hover:dark:bg-card/5'
+                              ? 'bg-card text-foreground shadow-md shadow-white/5'
+                              : 'text-muted-foreground hover:text-foreground hover:dark:text-white hover:bg-muted hover:dark:bg-card/5'
                           }`}
                         >
+                          {item.id === 'customer-service' && <Headphones className="w-5 h-5 shrink-0" aria-hidden="true" />}
                           {item.id === 'home' && <Home className="w-5 h-5 shrink-0" aria-hidden="true" />}
                           {isSidebarOpen && (
                             <span className="text-xs font-black uppercase tracking-widest">{item.label}</span>
@@ -355,14 +355,14 @@ function AdminLayoutShell({ children }: { children: React.ReactNode }) {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-[10px] font-black text-foreground dark:text-white truncate">{user.firstName} {user.lastName}</p>
-                <p className="text-[8px] font-black text-muted-foreground dark:text-white/30 truncate uppercase tracking-widest">{settings.textOverrides?.['admin_role_label'] || user.role}</p>
+                <p className="text-[8px] font-black text-muted-foreground truncate uppercase tracking-widest">{settings.textOverrides?.['admin_role_label'] || user.role}</p>
               </div>
             </div>
           )}
 
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-muted-foreground dark:text-white/40 hover:text-foreground hover:dark:text-white hover:bg-red-500/10 transition-all group"
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-muted-foreground hover:text-foreground hover:dark:text-white hover:bg-red-500/10 transition-all group"
           >
             <LogOut className="w-5 h-5 group-hover:rotate-12 transition-transform" />
               {isSidebarOpen && (
@@ -380,12 +380,12 @@ function AdminLayoutShell({ children }: { children: React.ReactNode }) {
             : isSidebarOpen ? 'lg:ml-64' : 'lg:ml-20'
         }`}
       >
-        <MobileAppHeader theme="light" title={t('admin.dashboard.title') || 'لوحة التحكم'} onBack={() => router.push('/details')} />
+        <MobileAppHeader theme={settings.isDark ? 'dark' : 'light'} title={t('admin.dashboard.title') || 'لوحة التحكم'} onBack={() => router.push('/details')} />
         {/* Top Header */}
         <header className="hidden md:flex h-16 bg-card border-b border items-center justify-between px-4 sm:px-8 shrink-0">
            <div className="flex items-center gap-4">
              <Image
-               src={settings.logoBlackUrl || '/icons/black.png'}
+               src={settings.isDark ? (settings.logoWhiteUrl || '/icons/white.png') : (settings.logoBlackUrl || '/icons/black.png')}
                alt="Logo"
                width={200}
                height={settings.logoHeight || 40}
@@ -403,7 +403,7 @@ function AdminLayoutShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Page Content */}
-        <div className="flex-1 overflow-y-auto bg-muted/50">
+        <div className="flex-1 overflow-y-auto">
           <div className="max-w-7xl mx-auto py-4 sm:py-8 px-4 sm:px-6 lg:px-8">
             {children}
           </div>

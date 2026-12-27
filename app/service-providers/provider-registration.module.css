@@ -37,7 +37,7 @@
 
   width: 100%;
   min-height: 100dvh;
-  background-color: var(--pr-bg);
+  background-color: transparent;
   color: var(--pr-ink);
   box-sizing: border-box;
   font-family: inherit;

@@ -49,6 +49,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator
 } from "@/components/ui/dropdown-menu";
+import { offerDescriptionFields } from "@/lib/offer-editor";
 import { toast } from "react-hot-toast";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -143,8 +144,9 @@ function CreateOfferModal({ onClose, onSuccess }: { onClose: () => void; onSucce
     if (form.area <= 0) return toast.error("يرجى إدخال مساحة صحيحة");
 
     setLoading(true);
+    let created = false;
     try {
-      const payload: any = { ...form };
+      const payload: any = offerDescriptionFields(form);
       if (!payload.userId) {
         delete payload.userId;
       }
@@ -165,6 +167,7 @@ function CreateOfferModal({ onClose, onSuccess }: { onClose: () => void; onSucce
 
       const res = await offersApi.create(payload);
       const offerId = res.data.id;
+      created = true;
 
       // Upload media if present
       if (images.length > 0) {
@@ -180,6 +183,12 @@ function CreateOfferModal({ onClose, onSuccess }: { onClose: () => void; onSucce
       onSuccess();
       onClose();
     } catch (err: any) {
+      if (created) {
+        toast.error("تم إنشاء العرض وتعذر رفع كل الملفات. أضف الملفات الناقصة من تعديل العرض.");
+        onSuccess();
+        onClose();
+        return;
+      }
       toast.error(err?.response?.data?.message || "فشل إنشاء العرض");
     } finally {
       setLoading(false);
@@ -366,7 +375,7 @@ function CreateOfferModal({ onClose, onSuccess }: { onClose: () => void; onSucce
                 />
               </div>
               <div className="space-y-1 md:col-span-2">
-                <label className={labelCls}>العنوان الكامل</label>
+                <label className={labelCls}>العنوان الكامل (يظهر في وصف الإعلان)</label>
                 <input 
                   value={form.address} 
                   onChange={e => setForm((f: any) => ({...f, address: e.target.value}))} 
@@ -666,7 +675,7 @@ function CreateOfferModal({ onClose, onSuccess }: { onClose: () => void; onSucce
                 <input
                   type="file"
                   multiple
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   onChange={(e) => {
                     if (e.target.files) {
                       setImages(Array.from(e.target.files));
@@ -685,7 +694,7 @@ function CreateOfferModal({ onClose, onSuccess }: { onClose: () => void; onSucce
                 <label className={labelCls}>فيديو ثلاثي الأبعاد (3D Video)</label>
                 <input
                   type="file"
-                  accept="video/*"
+                  accept="video/mp4,video/webm"
                   onChange={(e) => {
                     if (e.target.files && e.target.files[0]) {
                       setVideoFile(e.target.files[0]);
@@ -830,7 +839,7 @@ function EditOfferModal({ offer, onClose, onSuccess }: { offer: any; onClose: ()
 
     setLoading(true);
     try {
-      const payload: any = { ...form };
+      const payload: any = offerDescriptionFields(form);
       if (!payload.userId) {
         delete payload.userId;
       }
@@ -1051,7 +1060,7 @@ function EditOfferModal({ offer, onClose, onSuccess }: { offer: any; onClose: ()
                 />
               </div>
               <div className="space-y-1 md:col-span-2">
-                <label className={labelCls}>العنوان الكامل</label>
+                <label className={labelCls}>العنوان الكامل (يظهر في وصف الإعلان)</label>
                 <input 
                   value={form.address} 
                   onChange={e => setForm((f: any) => ({...f, address: e.target.value}))} 
@@ -1351,7 +1360,7 @@ function EditOfferModal({ offer, onClose, onSuccess }: { offer: any; onClose: ()
                 <input
                   type="file"
                   multiple
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   onChange={(e) => {
                     if (e.target.files) {
                       setImages(Array.from(e.target.files));
@@ -1370,7 +1379,7 @@ function EditOfferModal({ offer, onClose, onSuccess }: { offer: any; onClose: ()
                 <label className={labelCls}>تحديث فيديو ثلاثي الأبعاد (3D Video)</label>
                 <input
                   type="file"
-                  accept="video/*"
+                  accept="video/mp4,video/webm"
                   onChange={(e) => {
                     if (e.target.files && e.target.files[0]) {
                       setVideoFile(e.target.files[0]);
